@@ -285,7 +285,9 @@ body.setup:not(.s2) .lbar{display:block}
     <div class="keys" id="keys" hidden><div role="dialog" aria-label="Scorciatoie da tastiera"><div class="row" style="justify-content:space-between"><h2 style="margin:0;flex:none">Scorciatoie</h2><button class="sm" style="flex:none" data-gm="keys">Chiudi</button></div><dl>
       <dt><kbd>1</kbd>–<kbd>5</kbd> o <kbd>V</kbd> <kbd>M</kbd> <kbd>L</kbd> <kbd>X</kbd> <kbd>H</kbd></dt><dd>Muovi, Metro, Mira, Rimuovi, Vista</dd>
       <dt><kbd>U</kbd> / <kbd>Shift</kbd></dt><dd>Trascina l'unità intera</dd>
-      <dt><kbd>Q</kbd> <kbd>E</kbd> · rotella</dt><dd>Ruota 15°. Sul tavolo: Shift = unità intera. Mentre schieri: Shift = ogni modello sul proprio centro</dd>
+      <dt><kbd>Q</kbd> <kbd>E</kbd> · rotella</dt><dd>Ruota 15° (rotella solo mentre schieri)</dd>
+      <dt><kbd>Shift</kbd>+<kbd>Q</kbd>/<kbd>E</kbd></dt><dd>Ogni modello ruota sul proprio centro</dd>
+      <dt><kbd>Alt</kbd>+<kbd>Q</kbd>/<kbd>E</kbd></dt><dd>Tutta l'unità ruota attorno al suo centro</dd>
       <dt><kbd>Spazio</kbd> + trascina</dt><dd>Sposta la vista</dd>
       <dt><kbd>0</kbd> · <kbd>+</kbd> <kbd>−</kbd></dt><dd>Adatta il tavolo · zoom</dd>
       <dt><kbd>N</kbd></dt><dd>Passa il turno / inizia la battaglia</dd>
@@ -450,9 +452,11 @@ function detachUnit(u){if(!u.parts||u.parts.length<2)return;snapshot();const[mai
   if(!alive(u).length)u.loc='dead';save();renderUnits();hud();draw();toast('Unità separate')}
 function addUnit(o){snapshot();const u={id:'u'+(S.seq++),side,loc:'off',name:o.name,ds:o.ds||null,dsName:o.dsName||'',kw:o.kw||[],pts:o.pts||0,shot:false,models:o.models.map((m,i)=>({id:'m'+(S.seq++),nm:m.nm,M:m.M,OC:m.OC,prof:m.prof,sh:m.sh,r:0,x:0,y:0,ax:null,ay:null,dead:false}))};S.units.push(u);save();renderUnits();toast(S.setup?`Aggiunta: ${u.name} (${SIDE[side].toLowerCase()})`:`Aggiunta: ${u.name}. Premi “Schiera” per metterla in tavolo.`)}
 
-function formation(u,cx0,cy0,rot=0,kind='grid',mrot=0){const ms=alive(u);const n=ms.length;const maxw=Math.max(...ms.map(m=>Math.max(m.sh.w,m.sh.h)));const gap=maxw+0.5;
+function footprint(m,deg){const t=deg*Math.PI/180,c=Math.abs(Math.cos(t)),sn=Math.abs(Math.sin(t)),a=m.sh.w/2,b=m.sh.h/2;
+  return m.sh.t==='rect'?[a*c+b*sn,a*sn+b*c]:[Math.hypot(a*c,b*sn),Math.hypot(a*sn,b*c)]}
+function formation(u,cx0,cy0,rot=0,kind='grid',mrot=0){const ms=alive(u);const n=ms.length;const fp=ms.map(m=>footprint(m,mrot));const gx=2*Math.max(...fp.map(f=>f[0]))+0.5,gy=2*Math.max(...fp.map(f=>f[1]))+0.5;
   const cols=kind==='line'?n:kind==='double'?Math.ceil(n/2):Math.max(1,Math.ceil(Math.sqrt(n*1.6)));const rows=Math.ceil(n/cols);const a=rot*Math.PI/180,c=Math.cos(a),sn=Math.sin(a);
-  ms.forEach((m,i)=>{const col=i%cols,r=Math.floor(i/cols);const lx=(col-(Math.min(cols,n)-1)/2)*gap,ly=(r-(rows-1)/2)*gap;m.x=cx0+lx*c-ly*sn;m.y=cy0+lx*sn+ly*c;m.r=((rot+mrot)%360+360)%360;m.ax=null;m.ay=null})}
+  ms.forEach((m,i)=>{const col=i%cols,r=Math.floor(i/cols);const lx=(col-(Math.min(cols,n)-1)/2)*gx,ly=(r-(rows-1)/2)*gy;m.x=cx0+lx*c-ly*sn;m.y=cy0+lx*sn+ly*c;m.r=((rot+mrot)%360+360)%360;m.ax=null;m.ay=null})}
 
 /* ---------- LOS ---------- */
 function losModels(a,b,n=14){const pa=[[a.x,a.y],...perim(a,n)],pb=[[b.x,b.y],...perim(b,n)];
@@ -594,8 +598,8 @@ cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);const sp
   if(e.button===2||e.button===1||tool==='pan'||spaceDown){drag={type:'pan',sp,vx:view.x,vy:view.y};return}
   if(placing){deployAt(w);return}
   if(tool==='ruler'){if(e.shiftKey&&ruler.length)ruler.push(w);else ruler=[w];rulerLive=w;drag={type:'ruler',sp};draw();return}
-  if(tool==='move'&&sel){const u=unitOf(sel);const m=u&&u.loc==='board'&&curModel(u);if(m){const hp=W2S(...handlePos(m));if(Math.hypot(hp[0]-sp[0],hp[1]-sp[1])<14){snapshot();const all=rotTarget==='unit'||e.shiftKey||whole;const ms=all?alive(u):[m];const pv=all?rotPivot(ms):[m.x,m.y];ms.forEach(x=>{anchor(x)});
-    drag={type:'rot',ms,pv,a0:Math.atan2(w[1]-pv[1],w[0]-pv[0]),orig:ms.map(x=>[x.x,x.y,x.r])};return}}}
+  if(tool==='move'&&sel){const u=unitOf(sel);const m=u&&u.loc==='board'&&curModel(u);if(m){const hp=W2S(...handlePos(m));if(Math.hypot(hp[0]-sp[0],hp[1]-sp[1])<14){snapshot();const mode=e.shiftKey?'each':e.altKey||whole?'unit':rotTarget;const all=mode!=='model';const ms=all?alive(u):[m];const pv=mode==='unit'?rotPivot(ms):[m.x,m.y];ms.forEach(x=>{anchor(x)});
+    drag={type:'rot',each:mode==='each',ms,pv,a0:Math.atan2(w[1]-pv[1],w[0]-pv[0]),orig:ms.map(x=>[x.x,x.y,x.r])};return}}}
   const hit=modelAt(w);
   if(tool==='los'){if(!hit)return;if(!losA||losB){losA=hit.m.id;losB=null}else losB=hit.m.id;hud();draw();return}
   if(tool==='remove'){if(hit)killModel(hit.u,hit.m);return}
@@ -606,7 +610,7 @@ cv.addEventListener('pointermove',e=>{const sp=pos(e);if(pointers.has(e.pointerI
   if(!drag){if(tool==='ruler'&&ruler.length&&!e.buttons){}if(placing)draw();if(tool==='los'&&losA&&!losB){/* preview */}return}
   if(drag.type==='pan'){view.x=drag.vx+sp[0]-drag.sp[0];view.y=drag.vy+sp[1]-drag.sp[1];draw()}
   else if(drag.type==='ruler'){rulerLive=w;draw()}
-  else if(drag.type==='rot'){let d=(Math.atan2(w[1]-drag.pv[1],w[0]-drag.pv[0])-drag.a0)*180/Math.PI;if(!e.altKey)d=Math.round(d/5)*5;drag.ms.forEach((m,i)=>{m.x=drag.orig[i][0];m.y=drag.orig[i][1];m.r=drag.orig[i][2]});rotateGroup(drag.ms,d,drag.pv);drag.moved=true;draw();hudThrottle()}
+  else if(drag.type==='rot'){let d=(Math.atan2(w[1]-drag.pv[1],w[0]-drag.pv[0])-drag.a0)*180/Math.PI;if(!e.altKey)d=Math.round(d/5)*5;drag.ms.forEach((m,i)=>{m.x=drag.orig[i][0];m.y=drag.orig[i][1];m.r=drag.orig[i][2]});if(drag.each)drag.ms.forEach(m=>{m.r=((m.r+d)%360+360)%360});else rotateGroup(drag.ms,d,drag.pv);drag.moved=true;draw();hudThrottle()}
   else if(drag.type==='model'){const dx=w[0]-drag.start[0],dy=w[1]-drag.start[1];drag.moved=true;drag.group.forEach((m,i)=>{m.x=Math.max(0,Math.min(BW,drag.orig[i][0]+dx));m.y=Math.max(0,Math.min(BH,drag.orig[i][1]+dy))});draw();hudThrottle()}});
 let hudT=0;function hudThrottle(){const n=performance.now();if(n-hudT>120){hudT=n;hud()}}
 function endPointer(e){pointers.delete(e.pointerId);if(pointers.size<2)pinch=null;if(!drag)return;
@@ -615,7 +619,7 @@ function endPointer(e){pointers.delete(e.pointerId);if(pointers.size<2)pinch=nul
   if(drag.type==='model'){if(!drag.moved)undoStack.pop();else{save();checkIngressAfterMove(drag.group)}hud()}
   drag=null}
 cv.addEventListener('pointerup',endPointer);cv.addEventListener('pointercancel',endPointer);
-cv.addEventListener('wheel',e=>{e.preventDefault();if(placing){const dl=e.deltaY||e.deltaX;rotate(dl>0?15:-15,e.shiftKey);return}const sp=pos(e);const k=Math.exp(-e.deltaY*0.0015);const ns=Math.max(4,Math.min(80,view.s*k));view.x=sp[0]-(sp[0]-view.x)*ns/view.s;view.y=sp[1]-(sp[1]-view.y)*ns/view.s;view.s=ns;draw()},{passive:false});
+cv.addEventListener('wheel',e=>{e.preventDefault();if(placing){const dl=e.deltaY||e.deltaX;rotate(dl>0?15:-15,e.shiftKey?'each':false);return}const sp=pos(e);const k=Math.exp(-e.deltaY*0.0015);const ns=Math.max(4,Math.min(80,view.s*k));view.x=sp[0]-(sp[0]-view.x)*ns/view.s;view.y=sp[1]-(sp[1]-view.y)*ns/view.s;view.s=ns;draw()},{passive:false});
 function zoomBy(k){const r=cv.getBoundingClientRect();const sp=[r.width/2,r.height/2];const ns=Math.max(4,Math.min(80,view.s*k));view.x=sp[0]-(sp[0]-view.x)*ns/view.s;view.y=sp[1]-(sp[1]-view.y)*ns/view.s;view.s=ns;draw()}
 $('#zIn').onclick=()=>zoomBy(1.25);$('#zOut').onclick=()=>zoomBy(0.8);$('#zFit').onclick=fit;
 
@@ -625,9 +629,10 @@ function anchor(m){if(!S.deploy&&m.ax==null){m.ax=m.x;m.ay=m.y}}
 function rotPivot(ms){return[ms.reduce((s,m)=>s+m.x,0)/ms.length,ms.reduce((s,m)=>s+m.y,0)/ms.length]}
 function rotateGroup(ms,deg,pv){const a=deg*Math.PI/180;ms.forEach(m=>{anchor(m);const dx=m.x-pv[0],dy=m.y-pv[1];m.x=pv[0]+dx*Math.cos(a)-dy*Math.sin(a);m.y=pv[1]+dx*Math.sin(a)+dy*Math.cos(a);m.r=((m.r+deg)%360+360)%360})}
 function curModel(u){const f=selM&&findModel(selM);return f&&f.u===u&&!f.m.dead?f.m:alive(u)[0]}
-function rotate(deg,all){if(placing){if(all)placing.mrot=(((placing.mrot||0)+deg)%360+360)%360;else placing.rot=((placing.rot+deg)%360+360)%360;draw();hud();return}
-  const u=sel&&unitOf(sel);if(!u||u.loc!=='board')return;snapshot();all=all||rotTarget==='unit';
-  if(all){const ms=alive(u);rotateGroup(ms,deg,rotPivot(ms))}else{const m=curModel(u);if(m){anchor(m);m.r=((m.r+deg)%360+360)%360}}save();draw();hud()}
+function rotate(deg,all){const each=all==='each';if(placing){if(each)placing.mrot=(((placing.mrot||0)+deg)%360+360)%360;else placing.rot=((placing.rot+deg)%360+360)%360;draw();hud();return}
+  const u=sel&&unitOf(sel);if(!u||u.loc!=='board')return;snapshot();const mode=each?'each':all===true?'unit':rotTarget;
+  if(mode==='each'){alive(u).forEach(m=>{anchor(m);m.r=((m.r+deg)%360+360)%360})}
+  else if(mode==='unit'){const ms=alive(u);rotateGroup(ms,deg,rotPivot(ms))}else{const m=curModel(u);if(m){anchor(m);m.r=((m.r+deg)%360+360)%360}}save();draw();hud()}
 function handlePos(m){const d=Math.max(m.sh.w,m.sh.h)/2+0.8,a=m.r*Math.PI/180;return[m.x+d*Math.cos(a),m.y+d*Math.sin(a)]}
 let rbSig='';
 function renderRotbar(){const u=sel&&unitOf(sel);let sig='',html='';
@@ -636,18 +641,19 @@ function renderRotbar(){const u=sel&&unitOf(sel);let sig='',html='';
     <div class="ctl" style="margin-top:10px"><span class="lbl">Unità intera · ${placing.rot}° (rotella o Q/E)</span><button class="sm" data-r="-15">↺ 15°</button><button class="sm" data-r="15">↻ 15°</button><button class="sm" data-r="90">↻ 90°</button></div>
     <div class="ctl" style="margin-top:10px"><span class="lbl">Ogni modello sul proprio centro · ${placing.mrot||0}° (Shift + rotella o Q/E)</span><button class="sm" data-r="-15" data-m="1">↺ 15°</button><button class="sm" data-r="15" data-m="1">↻ 15°</button><button class="sm" data-r="90" data-m="1">↻ 90°</button><button class="sm" data-r="0" data-m="0" ${placing.mrot?'':'disabled'}>Azzera</button></div>
     <p class="note" style="margin:10px 0 0">Clicca sul tavolo per piazzare.</p>`}
-  else if(u&&u.loc==='board'&&tool==='move'){const m=curModel(u);sig=`s${u.id}${rotTarget}${m?.id}${m?.r}`;html=`<div class="ctl"><span class="lbl">Rotazione · ${m?Math.round(m.r)+'°':''} · o trascina la maniglia gialla</span>
-    <div class="seg"><button class="${rotTarget==='model'?'on':''}" data-t="model">Modello</button><button class="${rotTarget==='unit'?'on':''}" data-t="unit">Unità</button></div>
+  else if(u&&u.loc==='board'&&tool==='move'){const m=curModel(u);sig=`s${u.id}${rotTarget}${m?.id}${m?.r}`;html=`<div class="ctl"><span class="lbl">Rotazione · ${m?Math.round(m.r)+'°':''} · Q/E · Shift: ogni modello · Alt: unità · o trascina la maniglia gialla</span>
+    <div class="seg"><button class="${rotTarget==='model'?'on':''}" data-t="model" title="Solo il modello selezionato">Modello</button><button class="${rotTarget==='each'?'on':''}" data-t="each" title="Ogni modello ruota sul proprio centro (Shift)">Ogni modello</button><button class="${rotTarget==='unit'?'on':''}" data-t="unit" title="Tutta l'unità attorno al suo centro (Alt)">Unità</button></div>
     <button class="sm" data-r="-15">↺ 15°</button><button class="sm" data-r="15">↻ 15°</button><button class="sm" data-r="90">90°</button><button class="sm" data-r="180">180°</button></div>`}
   if(sig===rbSig)return;rbSig=sig;$('#rotbar').innerHTML=html}
 $('#rotbar').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.k){placing.kind=b.dataset.k;rbSig='';draw();hud();return}if(b.dataset.t){rotTarget=b.dataset.t;rbSig='';hud();return}
-  if(b.dataset.r==='x'){placing=null;setHint(HINTS[tool]);rbSig='';hud();draw();return}if(b.dataset.m==='0'){placing.mrot=0;draw();hud();return}rotate(+b.dataset.r,b.dataset.m==='1')});
+  if(b.dataset.r==='x'){placing=null;setHint(HINTS[tool]);rbSig='';hud();draw();return}if(b.dataset.m==='0'){placing.mrot=0;draw();hud();return}rotate(+b.dataset.r,b.dataset.m==='1'?'each':false)});
 function endMoves(quiet){for(const u of S.units)for(const m of u.models){m.ax=null;m.ay=null}save();draw();hud();if(quiet!==true)toast('Movimenti confermati: contatori azzerati')}
 $('#endMove').onclick=endMoves;$('#undo').onclick=undo;
 
 addEventListener('keydown',e=>{if(e.target.matches('input,textarea,select'))return;const k=e.key.toLowerCase();
   if((e.ctrlKey||e.metaKey)&&k==='z'){e.preventDefault();undo();return}
   if(k===' '){spaceDown=true;e.preventDefault();return}
+  if(e.altKey&&(e.code==='KeyQ'||e.code==='KeyE')){e.preventDefault();rotate(e.code==='KeyQ'?-15:15,true);return}
   if(e.ctrlKey||e.metaKey||e.altKey)return;
   const t=TOOLS.find(x=>x[2].toLowerCase()===k)||TOOLS[+k-1];if(t){setTool(t[0]);return}
   if(k==='u'){$('#wholeBtn').click();return}
@@ -657,13 +663,13 @@ addEventListener('keydown',e=>{if(e.target.matches('input,textarea,select'))retu
   if(k==='n'){const b=$('#gstate [data-g="start"],#gstate [data-g="pass"]');if(b)b.click();return}
   if(k==='d'){if(!S.setup)openPop('popDice');return}
   if(k==='escape'){$('#keys').hidden=true;$('#saves').hidden=true;openPop(null);$('#gmenu').open=false;ruler=[];rulerLive=null;rulerUI();losA=losB=null;placing=null;rbSig='';setHint(HINTS[tool]);draw();hud()}
-  if(k==='q')rotate(-15,e.shiftKey);if(k==='e')rotate(15,e.shiftKey);
+  if(k==='q'||k==='e'){const d=k==='q'?-15:15;rotate(d,e.shiftKey?'each':false)}
   if(k==='enter')endMoves();if(k==='r'&&!e.ctrlKey)rollDice();
   if((k==='delete'||k==='backspace')&&hover){const h=modelAt(hover);if(h)killModel(h.u,h.m)}});
 addEventListener('keyup',e=>{if(e.key===' ')spaceDown=false});
 
 /* ---------- deployment / reserves ---------- */
-function startPlacing(u,mode){placing={id:u.id,mode,rot:placing?.rot||0,mrot:placing?.mrot||0,kind:placing?.kind||'grid'};sel=u.id;setHint(mode==='ingress'?'Entrata dalla riserva: rotella o Q/E ruota l’unità, con Shift ogni modello, clicca dove entrare (entro 6" da un bordo, oltre 8" dai nemici) · Esc annulla':'Schieramento: rotella o Q/E ruota l’unità, con Shift ogni modello, clicca per piazzare · Esc annulla');rbSig='';hud();draw()}
+function startPlacing(u,mode){placing={id:u.id,mode,rot:placing?.rot||0,mrot:placing?.mrot||0,kind:placing?.kind||'grid'};sel=u.id;setHint(mode==='ingress'?'Entrata dalla riserva: rotella o Q/E ruota l’unità, Shift ruota ogni modello su sé stesso, clicca dove entrare (entro 6" da un bordo, oltre 8" dai nemici) · Esc annulla':'Schieramento: rotella o Q/E ruota l’unità, Shift ruota ogni modello su sé stesso, clicca per piazzare · Esc annulla');rbSig='';hud();draw()}
 function deployAt(w){const u=unitOf(placing.id);const mode=placing.mode;snapshot();formation(u,w[0],w[1],placing.rot,placing.kind,placing.mrot||0);u.loc='board';placing=null;selM=alive(u)[0]?.id||null;
   if(mode==='ingress'){alive(u).forEach(m=>{m.ax=m.x;m.ay=m.y});checkIngress(u,true)}save();setHint(HINTS[tool]);renderUnits();hud();draw()}
 function checkIngress(u,verbose){const ms=alive(u),probs=[];
