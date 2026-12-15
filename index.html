@@ -1,0 +1,780 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tavolo 40k: simulatore di partita</title>
+<meta name="claude:search" content="Simulatore di tavolo per partite di Warhammer 40,000 undicesima edizione, in scala reale 60 per 44 pollici. Si scelgono disposizioni, missione primaria e layout di terreni, si crea la lista con basi reali dei modelli, poi si muovono le unità misurando i pollici, si usa un metro, si controlla la linea di tiro con rovine e footprint, si tirano i dadi e si gestiscono le riserve strategiche. Ricorda Tabletop Simulator in versione 2D vista dall'alto.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#121415;--panel:#1a1d1f;--panel2:#23272a;--line:#30363b;--ink:#e8e6e1;--mute:#a0a6aa;
+--acc:#3cc2d2;--accInk:#062126;--att:#d4463e;--def:#3d82d6;--warn:#e3a72a;--bad:#e5524a;--ok:#46b36b;--r:8px}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Barlow,system-ui,sans-serif;overflow:hidden;display:grid;grid-template-rows:auto 1fr}
+h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;margin:0;line-height:1.1;font-weight:700}
+h2{font-size:19px;margin:18px 0 8px}h3{font-size:16px;margin:12px 0 4px}
+button,select,input,textarea{font:inherit;color:inherit}
+button{background:var(--panel2);border:1px solid var(--line);border-radius:var(--r);padding:6px 11px;cursor:pointer;min-height:40px;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+button:hover:not(:disabled){border-color:#56606a}button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button.on{background:var(--acc);color:var(--accInk);border-color:var(--acc)}
+button.pri{background:var(--acc);color:var(--accInk);border-color:var(--acc);font-weight:600}
+button.ghost{background:none;border-color:transparent}
+button.sm{min-height:32px;padding:3px 9px;font-size:14px}
+svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+select,input,textarea{background:var(--bg);border:1px solid var(--line);border-radius:var(--r);padding:7px 9px;min-height:40px;font-size:16px;width:100%}
+input[type=checkbox]{width:18px;height:18px;min-height:0;accent-color:var(--acc)}
+label{display:block;font-size:13px;color:var(--mute);margin:10px 0 4px}
+label.ck{display:flex;gap:10px;align-items:center;color:var(--ink);font-size:15px;margin:0;min-height:36px}
+.note{font-size:13px;color:var(--mute)}
+kbd{font:600 11px Barlow;border:1px solid var(--line);border-radius:4px;padding:0 4px;color:var(--mute)}
+
+/* top bar: stato della partita */
+header{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:5px 10px;background:var(--panel);border-bottom:1px solid var(--line)}
+.brand{display:flex;flex-direction:column;line-height:1.1;margin-right:6px}
+.brand b{font:700 20px "Barlow Condensed"}.brand span{font-size:12px;color:var(--mute);max-width:34ch;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.state{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.phase{font-weight:600}.phase.on{display:inline-flex;align-items:center;min-height:40px;padding:0 12px;border-radius:var(--r);background:#2c2a1d;color:var(--warn);border:1px solid #5a4c1f}
+.stepper{display:flex;align-items:center;border:1px solid var(--line);border-radius:var(--r);background:var(--panel2)}
+.stepper button{border:0;background:none;min-height:38px;width:38px;padding:0;font-size:18px}
+.stepper span{padding:0 4px;font-size:14px;color:var(--mute)}.stepper b{font:700 20px "Barlow Condensed";color:var(--ink)}
+.turn{display:flex;align-items:center;gap:8px}
+.tchip{display:inline-flex;align-items:center;gap:7px;font-weight:600;font-size:14px}
+.tchip i{width:12px;height:12px;border-radius:50%;background:var(--c)}
+.acts{margin-left:auto;display:flex;gap:8px}
+
+main{display:grid;grid-template-columns:minmax(300px,360px) minmax(0,1fr);min-height:0}
+aside{background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:8px;border-bottom:1px solid var(--line)}
+.tabs button{border:0;background:none;font-weight:600;color:var(--mute);min-height:36px}
+.tabs button.on{background:var(--panel2);color:var(--ink)}
+.pane{overflow:auto;padding:2px 14px 32px;flex:1}
+.pane[hidden]{display:none}
+
+/* tavolo */
+#stage{user-select:none;-webkit-user-select:none;position:relative;min-height:0;overflow:hidden;background:#0c0d0e;touch-action:none}
+canvas{display:block;width:100%;height:100%}
+.hint{position:absolute;top:10px;left:10px;pointer-events:none;max-width:calc(100% - 360px)}
+.rchip{pointer-events:auto;margin-top:8px;display:flex;align-items:center;gap:10px;background:#ffd400;color:#111;border-radius:var(--r);padding:4px 4px 4px 12px;font-weight:600;width:max-content}.rchip button{min-height:32px;background:#111;color:#fff;border:0;font-size:14px}.rchip[hidden]{display:none}
+.hint span{display:inline-block;background:#000c;color:#eee;border-radius:var(--r);padding:6px 10px;font-size:13px}
+.dock{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);display:flex;align-items:center;gap:4px;padding:5px;background:#1a1d1ff2;border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 28px #000a;max-width:calc(100% - 20px)}
+.dock #tools{display:flex;gap:4px}
+.dock button{white-space:nowrap;flex-direction:column;gap:1px;min-height:52px;min-width:58px;padding:4px 8px;font-size:12px;font-weight:600;background:none;border-color:transparent}
+.dock button.on{background:var(--acc);color:var(--accInk)}
+.dock button.tog.on{background:#2b3a3c;color:var(--acc);border-color:var(--acc)}
+.dock .sep{width:1px;align-self:stretch;background:var(--line);margin:4px 3px}
+.dock .z{min-width:44px}
+.insp{position:absolute;top:10px;right:10px;width:min(330px,calc(100% - 20px));max-height:calc(100% - 96px);overflow:auto;background:#1a1d1ff5;border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 28px #000a;font-size:14px}
+.insp[hidden]{display:none}
+.insp>div:empty{display:none}
+.insp>div{padding:12px 14px;border-top:1px solid var(--line)}.insp>div:first-child{border-top:0}
+.ih{display:flex;align-items:flex-start;gap:10px}
+.ih .bar{width:5px;align-self:stretch;border-radius:3px;background:var(--c)}
+.ih h3{margin:0;font-size:19px}.ih .x{margin-left:auto;min-height:32px;width:32px;padding:0}
+.stats{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;margin:10px 0 8px}
+.stats div{background:var(--bg);border:1px solid var(--line);border-radius:6px;text-align:center;padding:3px 0}
+.stats small{display:block;font-size:11px;color:var(--mute)}.stats b{font:700 17px "Barlow Condensed"}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.pill{display:inline-block;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:600;background:var(--panel2);border:1px solid var(--line)}
+.pill.g{background:#1d3a27;color:#7fe0a0;border-color:#2c5a3b}.pill.r{background:#432120;color:#ff9b93;border-color:#6a2f2c}.pill.y{background:#3d3119;color:#f3c869;border-color:#634d1f}
+.mv{margin-top:10px}.mv .track{height:6px;border-radius:3px;background:var(--bg);overflow:hidden;margin-top:4px}.mv .track i{display:block;height:100%}
+.ctl{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.ctl .lbl{font-size:12px;color:var(--mute);width:100%;font-weight:600}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.seg button{border:0;border-radius:0;min-height:32px;font-size:14px;padding:3px 10px;background:var(--panel2)}
+.seg button.on{background:var(--acc);color:var(--accInk)}
+.insp select{width:auto;min-height:32px;padding:3px 8px;font-size:14px}
+.los-big{font:700 22px "Barlow Condensed";margin:6px 0}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;margin-top:6px}.kv span{color:var(--mute)}
+.toast{position:absolute;left:50%;bottom:84px;transform:translateX(-50%);display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none;width:max-content;max-width:min(520px,calc(100% - 20px))}
+.toast div{background:#000d;color:#fff;padding:7px 12px;border-radius:var(--r);font-size:14px;text-align:center}
+
+/* pannelli laterali */
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.row>*{flex:1}
+.card{border:1px solid var(--line);border-radius:10px;padding:12px;margin:10px 0;background:var(--panel2)}
+.mission p{margin:5px 0;font-size:14px}.mission .w{font-size:12px;color:var(--mute);font-weight:600;margin-top:10px}
+.vp{font:700 16px "Barlow Condensed";color:var(--acc)}
+.side{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
+.sidesw{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:12px}
+.sidesw button{font-weight:600;color:var(--mute)}
+.sidesw button.on{background:var(--panel2);color:var(--ink);border-color:var(--c);box-shadow:inset 0 -3px 0 var(--c)}
+.totals{display:flex;justify-content:space-between;gap:8px;margin:10px 0 4px;font-size:14px}
+.totals b{font:700 20px "Barlow Condensed"}
+details.box{border:1px solid var(--line);border-radius:10px;margin:12px 0;background:var(--panel2)}
+details.box>summary{list-style:none;cursor:pointer;padding:11px 12px;font:700 17px "Barlow Condensed";display:flex;justify-content:space-between}
+details.box>summary::after{content:"+";color:var(--mute)}details.box[open]>summary::after{content:"−"}
+details.box>div{padding:0 12px 12px}
+.res{max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:var(--r);background:var(--bg)}
+.res button{display:flex;justify-content:space-between;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;min-height:40px;background:none}
+.res button.on{background:#1f3a3e;color:var(--ink)}
+.res small{color:var(--mute)}
+.ml{display:grid;grid-template-columns:minmax(0,1fr) 72px;gap:8px;align-items:center;font-size:14px;margin:6px 0}
+.grp{font:600 12px Barlow;color:var(--mute);margin:16px 0 6px;display:flex;justify-content:space-between}
+.urow{display:grid;grid-template-columns:5px minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:6px 6px 6px 0;border-radius:var(--r);border:1px solid transparent;cursor:pointer}
+.urow:hover{background:var(--panel2)}.urow.sel{border-color:var(--acc);background:var(--panel2)}
+.urow>i{align-self:stretch;border-radius:3px;background:var(--c)}
+.urow b{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.urow small{color:var(--mute);font-size:12px}
+.urow.dead{opacity:.55}
+.more{position:relative}
+.more>summary{list-style:none;cursor:pointer;width:36px;height:36px;display:grid;place-items:center;border-radius:var(--r);color:var(--mute);font-size:20px;line-height:1}
+.more>summary:hover{background:var(--line)}
+.more .menu{position:absolute;right:0;top:38px;z-index:5;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px;display:grid;gap:2px;min-width:190px;box-shadow:0 8px 24px #000a}
+.more .menu button{justify-content:flex-start;background:none;border:0;min-height:36px;font-size:14px}
+.more .menu button:hover{background:var(--panel2)}.more .menu .danger{color:var(--bad)}
+.empty{border:1px dashed var(--line);border-radius:10px;padding:14px;color:var(--mute);font-size:14px;margin-top:10px}
+.dice{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+.die{width:36px;height:36px;border-radius:7px;display:grid;place-items:center;font:700 19px "Barlow Condensed";background:#ece7da;color:#161616}
+.die.ok{background:var(--ok);color:#fff}.die.ko{opacity:.35}
+.log{font-size:13px;color:var(--mute);max-height:200px;overflow:auto}
+.log div{padding:3px 0;border-bottom:1px solid var(--line)}
+@media(max-width:820px){body{overflow:auto;grid-template-rows:auto auto}main{grid-template-columns:1fr;grid-template-rows:78vh auto}aside{order:2;border-right:0}#stage{order:1}
+ .acts{margin-left:0}.brand span{display:none}.hint{max-width:calc(100% - 20px)}
+ .insp{top:auto;bottom:76px;right:8px;left:8px;width:auto;max-height:32%}.hint span{font-size:12px}
+ .dock button{min-width:46px;padding:4px 5px}.dock button span{display:none}.dock .z,.dock .sep{display:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+[hidden]{display:none!important}
+.ahead{padding:14px 14px 4px;border-bottom:1px solid var(--line)}.ahead h2{margin:0 0 4px}.ahead .note{margin:0 0 8px}
+
+body.setup aside{display:flex}
+body.setup .dock,body.setup .insp,body.setup .ptog,body.setup .hint,body.setup .sheet{display:none}
+body.setup.s2 #stage::after{content:"Anteprima del tavolo";position:absolute;top:10px;left:10px;background:#000c;color:#eee;border-radius:8px;padding:6px 10px;font-size:13px}
+.sheet{position:absolute;left:10px;top:52px;z-index:6;width:min(380px,calc(100% - 20px));max-height:calc(100% - 140px);overflow:auto;background:#1a1d1ff7;border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 28px #000a;padding:4px 14px 14px}
+.sheet .sh{display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;background:#1a1d1f;padding:8px 0;z-index:1}.sheet .sh h2{margin:0}
+.sheet .card{background:var(--panel2)}
+.gturn{display:flex;align-items:center;gap:6px}
+#missionBtn.on{background:#2b3a3c;color:var(--acc);border-color:var(--acc)}
+@media(max-width:820px){body.setup aside{order:1}
+ .sheet{left:8px;right:8px;width:auto;top:auto;bottom:76px;max-height:50%}#missionBtn span{display:none}}
+.gm>summary{width:40px;height:40px;border:1px solid var(--line);background:var(--panel2);color:var(--ink)}
+.gm .menu{min-width:250px;z-index:30}
+.gm .menu hr{border:0;border-top:1px solid var(--line);margin:4px 0;width:100%}
+.menu button kbd{margin-left:auto}
+body.nopanel main{grid-template-columns:minmax(0,1fr)}body.nopanel aside{display:none}
+#asideR{display:none;border-right:0;border-left:1px solid var(--line)}
+body.setup main{grid-template-columns:minmax(300px,400px) minmax(0,1fr) minmax(300px,400px)}
+body.setup #asideR{display:flex}body.setup.s2 .sidesw{display:none}
+.lbar{display:none;position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:5;width:min(560px,calc(100% - 20px));background:#1a1d1ff5;border:1px solid var(--line);border-radius:12px;padding:8px 12px 10px;box-shadow:0 8px 28px #000a}
+.lbar label{margin:0 0 4px}.lbar .note{margin:6px 0 0}
+body.setup:not(.s2) .lbar{display:block}
+.ahead h2 .side{width:12px;height:12px}
+.addHere{width:100%;margin-top:12px;border-style:dashed;color:var(--mute)}
+@media(max-width:820px){body.setup main{grid-template-columns:1fr;grid-template-rows:auto auto 50vh}body.setup #asideR{order:2;border-left:0;border-top:1px solid var(--line)}body.setup #stage{order:3}.lbar{top:8px}
+ body.setup aside{min-height:auto}body.setup aside .pane{overflow:visible;flex:none}}
+.ptog{position:absolute;left:0;top:50%;transform:translateY(-50%);z-index:4;min-height:56px;width:22px;padding:0;border-radius:0 8px 8px 0;border-left:0;background:#1a1d1fe6;color:var(--mute);font-size:14px}
+.dock button kbd{position:absolute;top:3px;right:4px;border:0;padding:0;font-size:10px;opacity:.7;color:inherit}
+.dock button{position:relative}
+.keys{position:absolute;inset:0;z-index:40;background:#000a;display:grid;place-items:center}
+.keys>div{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 20px;width:min(460px,calc(100% - 24px));max-height:calc(100% - 24px);overflow:auto}
+.keys dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:10px 0 0;font-size:14px}.keys dt{text-align:right}.keys dd{margin:0;color:var(--mute)}
+@media(max-width:820px){.ptog{display:none}.dock button kbd{display:none}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><b>Tavolo 40k</b><span id="hdrMission"></span></div>
+  <div class="state" id="gstate"></div>
+  <div class="acts">
+    <button id="missionBtn" class="tog" aria-pressed="false" title="Missione e livelli del tavolo"><svg class="i" viewBox="0 0 24 24"><path d="M5 22V3M5 4h12l-2.5 4L17 12H5"/></svg><span>Missione</span></button>
+    <button id="endMove" title="Azzera i contatori di pollici (Invio)">Conferma movimenti</button>
+    <button id="undo" title="Annulla (Ctrl+Z)" aria-label="Annulla"><svg class="i" viewBox="0 0 24 24"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-15-6.7L3 13"/></svg>Annulla</button>
+    <details class="more gm" id="gmenu"><summary aria-label="Menu partita" title="Menu partita">&#8942;</summary><div class="menu" role="menu">
+      <button data-gm="setup">Setup partita (missione e liste)</button>
+      <button data-gm="saves">Salvataggi ed esportazione</button>
+      <hr>
+      <button data-gm="restart">Ricomincia la partita</button>
+      <button data-gm="wipe" class="danger">Azzera tutto (anche le liste)</button>
+      <hr>
+      <button data-gm="panel">Mostra/nascondi pannello <kbd>P</kbd></button>
+      <button data-gm="full">Schermo intero <kbd>F</kbd></button>
+      <button data-gm="keys">Scorciatoie da tastiera <kbd>?</kbd></button>
+    </div></details>
+  </div>
+</header>
+<main>
+  <aside>
+    <div class="ahead" id="ahead"></div>
+    <div class="pane" id="pMission">
+      <label for="dispA">Mazzo di disposizione</label><select id="dispA"></select>
+      <div id="mcA"></div>
+      <p class="note">Layout ricavati dalle mappe di gdmissions.app (GDM 2026, 11ª edizione), convertiti in pollici con un margine d'errore di circa ¼". Le aree terreno sono le basi tratteggiate; i muri verdi bloccano la vista (regola Solid), gli elementi arancioni sono ostacoli leggeri.</p>
+    </div>
+    <div class="pane" id="pArmy">
+      <div class="sidesw" role="group" aria-label="Esercito">
+        <button id="sideA" class="on" style="--c:var(--att)">Attaccante</button>
+        <button id="sideD" style="--c:var(--def)">Difensore</button>
+      </div>
+      <div id="armyTotals"></div>
+      <div id="unitList"></div>
+      <button class="addHere" id="addBtnL" data-addside="0" hidden>+ Aggiungi unità all'attaccante</button>
+      <div id="addHostL"><details class="box" id="addBox"><summary>Aggiungi unità</summary><div>
+      <label for="facSel">Fazione</label>
+      <select id="facSel"></select>
+      <label for="dsSearch">Scheda (cerca per nome)</label>
+      <input id="dsSearch" placeholder="es. Intercessor, Rhino, Hormagaunt" autocomplete="off">
+      <div class="res" id="dsRes"></div>
+      <div id="dsDetail"></div>
+      <details style="margin-top:12px">
+        <summary class="note" style="cursor:pointer">Unità senza scheda (basi personalizzate)</summary>
+        <div class="grid2">
+          <div><label for="cuName">Nome</label><input id="cuName" value="Unità"></div>
+          <div><label for="cuN">Modelli</label><input id="cuN" type="number" min="1" max="60" value="5"></div>
+          <div><label for="cuShape">Base</label><select id="cuShape"><option value="circle">Rotonda</option><option value="oval">Ovale</option><option value="rect">Scafo (rettangolo)</option></select></div>
+          <div><label for="cuM">Movimento (")</label><input id="cuM" type="number" min="0" value="6"></div>
+          <div><label for="cuW">Larghezza (mm)</label><input id="cuW" type="number" min="10" value="32"></div>
+          <div><label for="cuH">Profondità (mm)</label><input id="cuH" type="number" min="10" value="32"></div>
+        </div>
+        <button class="pri" id="cuAdd" style="margin-top:8px;width:100%">Aggiungi unità personalizzata</button>
+      </details>
+      </div></details></div>
+    </div>
+  </aside>
+  <section id="stage">
+    <canvas id="cv" aria-label="Tavolo di gioco 60 per 44 pollici"></canvas>
+    <button class="ptog" id="ptog" title="Mostra/nascondi pannello (P)" aria-label="Mostra o nascondi il pannello laterale">&#8249;</button>
+    <div class="lbar" id="lbar"><label for="layoutSel">Layout terreni</label><select id="layoutSel"></select><p class="note" id="layoutInfo"></p></div>
+    <div class="sheet" id="popMission" hidden><div class="sh"><h2>Missione</h2><button class="sm" data-pop="x" aria-label="Chiudi">Chiudi</button></div><div id="missionSlot"><div id="missionInfo"></div></div>
+      <details class="box"><summary>Livelli del tavolo</summary><div>
+      <label class="ck"><input type="checkbox" id="vNames" checked> Nomi delle unità</label>
+      <label class="ck"><input type="checkbox" id="vGrid" checked> Griglia in pollici</label>
+      <label class="ck"><input type="checkbox" id="vZones" checked> Zone di schieramento</label>
+      <label class="ck"><input type="checkbox" id="vObj" checked> Controllo obiettivi (OC)</label>
+      <label class="ck"><input type="checkbox" id="vEng"> Raggio d'ingaggio 2" sull'unità selezionata</label>
+      <label class="ck"><input type="checkbox" id="vCoh" checked> Coesione dell'unità selezionata</label>
+      <label class="ck"><input type="checkbox" id="vTer" checked> Terreni</label>
+      </div></details></div>
+    <div class="sheet" id="popDice" hidden><div class="sh"><h2>Dadi</h2><button class="sm" data-pop="x" aria-label="Chiudi">Chiudi</button></div>
+    
+      
+      <div class="grid2">
+        <div><label for="dN">Quantità</label><input id="dN" type="number" min="1" max="200" value="10"></div>
+        <div><label for="dT">Dado</label><select id="dT"><option>D6</option><option>D3</option><option value="2D6">2D6 (somma)</option></select></div>
+        <div><label for="dTh">Successo su</label><select id="dTh"><option value="0">nessuna soglia</option><option value="2">2+</option><option value="3" selected>3+</option><option value="4">4+</option><option value="5">5+</option><option value="6">6+</option></select></div>
+        <div><label>&nbsp;</label><button class="pri" id="dRoll" style="width:100%" title="Scorciatoia: R">Tira</button></div>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button id="dRe1">Ritira gli 1</button>
+        <button id="dReF">Ritira i falliti</button>
+        <button id="dNext">Usa i successi</button>
+      </div>
+      <div id="dOut"></div>
+      <h3>Storico</h3>
+      <div class="log" id="dLog"></div>
+    </div>
+    <div class="keys" id="saves" hidden><div role="dialog" aria-label="Salvataggi"><div class="row" style="justify-content:space-between"><h2 style="margin:0;flex:none">Salvataggi</h2><button class="sm" style="flex:none" data-gm="savesX">Chiudi</button></div>
+    
+      
+      <p class="note">La partita si salva da sola in questo browser. Qui puoi tenere più liste o scenari con un nome.</p>
+      <label for="svName">Nome del salvataggio</label>
+      <div class="row"><input id="svName" placeholder="es. Lista Ultramarines 2000"><button class="pri" id="svBtn" style="flex:none">Salva</button></div>
+      <div id="svList"></div>
+      <h3>Esporta / importa</h3>
+      <div class="row"><button id="exBtn">Copia JSON partita</button><button id="imBtn">Importa dal testo</button></div>
+      <textarea id="imTxt" rows="5" placeholder="Incolla qui un JSON esportato" style="margin-top:8px"></textarea>
+    </div></div>
+    <div class="keys" id="keys" hidden><div role="dialog" aria-label="Scorciatoie da tastiera"><div class="row" style="justify-content:space-between"><h2 style="margin:0;flex:none">Scorciatoie</h2><button class="sm" style="flex:none" data-gm="keys">Chiudi</button></div><dl>
+      <dt><kbd>1</kbd>–<kbd>5</kbd> o <kbd>V</kbd> <kbd>M</kbd> <kbd>L</kbd> <kbd>X</kbd> <kbd>H</kbd></dt><dd>Muovi, Metro, Mira, Rimuovi, Vista</dd>
+      <dt><kbd>U</kbd> / <kbd>Shift</kbd></dt><dd>Trascina l'unità intera</dd>
+      <dt><kbd>Q</kbd> <kbd>E</kbd></dt><dd>Ruota 15° (Shift: unità intera)</dd>
+      <dt><kbd>Spazio</kbd> + trascina</dt><dd>Sposta la vista</dd>
+      <dt><kbd>0</kbd> · <kbd>+</kbd> <kbd>−</kbd></dt><dd>Adatta il tavolo · zoom</dd>
+      <dt><kbd>N</kbd></dt><dd>Passa il turno / inizia la battaglia</dd>
+      <dt><kbd>Invio</kbd></dt><dd>Conferma movimenti</dd>
+      <dt><kbd>D</kbd> · <kbd>R</kbd></dt><dd>Pannello dadi · tira i dadi</dd>
+      <dt><kbd>Canc</kbd></dt><dd>Rimuovi il modello sotto il cursore</dd>
+      <dt><kbd>Ctrl</kbd>+<kbd>Z</kbd></dt><dd>Annulla</dd>
+      <dt><kbd>P</kbd> · <kbd>F</kbd></dt><dd>Pannello laterale · schermo intero</dd>
+      <dt><kbd>Esc</kbd></dt><dd>Annulla lo strumento, togli il metro</dd>
+    </dl></div></div>
+    <div class="hint"><span id="hint">Caricamento dati…</span><div id="rulerChip" class="rchip" hidden></div></div>
+    <div class="insp" id="insp" hidden><div id="hud"></div><div id="rotbar"></div><div id="iacts"></div></div>
+    <div class="toast" id="toast" role="status"></div>
+    <nav class="dock" aria-label="Strumenti">
+      <div id="tools"></div><span class="sep"></span>
+      <button class="z" id="zOut" aria-label="Zoom indietro"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M8 11h6M21 21l-4.3-4.3"/></svg></button>
+      <button class="z" id="zFit" aria-label="Adatta il tavolo"><svg class="i" viewBox="0 0 24 24"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg></button>
+      <button class="z" id="zIn" aria-label="Zoom avanti"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M8 11h6M11 8v6M21 21l-4.3-4.3"/></svg></button>
+    </nav>
+  </section>
+  <aside id="asideR" aria-label="Lista del difensore">
+    <div class="ahead"><h2><span class="side" style="background:var(--def)"></span>Giocatore 2 · Difensore</h2><p class="note" id="aheadRnote"></p></div>
+    <div class="pane" id="pMissionR"><label for="dispD">Mazzo di disposizione</label><select id="dispD"></select><div id="mcD"></div></div>
+    <div class="pane" id="pArmyR"><div id="armyTotalsR"></div><div id="unitListR"></div>
+      <button class="addHere" id="addBtnR" data-addside="1">+ Aggiungi unità al difensore</button><div id="addHostR"></div></div>
+  </aside>
+</main>
+<script>
+{
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const BW=60,BH=44,MM=25.4;
+const DECKS=[['take-and-hold','Take and Hold'],['purge-the-foe','Purge the Foe'],['reconnaissance','Reconnaissance'],['priority-assets','Priority Assets'],['disruption','Disruption']];
+const deckName=k=>DECKS.find(d=>d[0]===k)?.[1]||k;
+const COL=['#c23b34','#2f6db5'];
+const SIDE=['Attaccante','Difensore'];
+
+let U=null, MI=null;            // datasets
+let S={setup:true,deploy:true,first:0,round:1,turn:0,dispA:'take-and-hold',dispD:'purge-the-foe',layoutIdx:0,units:[],seq:1};
+let side=0, tool='move', sel=null, undoStack=[], diceLast=null;
+let losA=null, losB=null, ruler=[], rulerLive=null, placing=null, hover=null;
+let view={s:14,x:20,y:20};
+const cv=$('#cv'), cx=cv.getContext('2d');
+
+/* ---------- geometry ---------- */
+const hyp=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+function pip(p,poly){let c=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const a=poly[i],b=poly[j];if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])c=!c}return c}
+function segX(p,q,a,b){const d=(q[0]-p[0])*(b[1]-a[1])-(q[1]-p[1])*(b[0]-a[0]);if(Math.abs(d)<1e-12)return false;const t=((a[0]-p[0])*(b[1]-a[1])-(a[1]-p[1])*(b[0]-a[0]))/d,u=((a[0]-p[0])*(q[1]-p[1])-(a[1]-p[1])*(q[0]-p[0]))/d;return t>0&&t<1&&u>=0&&u<=1}
+function bbox(poly){let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const[x,y]of poly){x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y)}return[x0,y0,x1,y1]}
+function segPoly(p,q,P){const b=P.bb;if(Math.max(p[0],q[0])<b[0]||Math.min(p[0],q[0])>b[2]||Math.max(p[1],q[1])<b[1]||Math.min(p[1],q[1])>b[3])return false;
+  if(pip(p,P.pts)||pip(q,P.pts))return true;const v=P.pts;for(let i=0,j=v.length-1;i<v.length;j=i++)if(segX(p,q,v[j],v[i]))return true;return false}
+function distPtSeg(p,a,b){const dx=b[0]-a[0],dy=b[1]-a[1],l=dx*dx+dy*dy;let t=l?((p[0]-a[0])*dx+(p[1]-a[1])*dy)/l:0;t=Math.max(0,Math.min(1,t));return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy)}
+
+/* model shape: {t:'circle'|'oval'|'rect', w,h} inches, m.r rotation deg */
+function perim(m,n=16){const out=[],c=Math.cos(m.r*Math.PI/180),s=Math.sin(m.r*Math.PI/180),hw=m.sh.w/2,hh=m.sh.h/2;
+  for(let i=0;i<n;i++){let lx,ly;if(m.sh.t==='rect'){const k=i/n*4,e=Math.floor(k),f=k-e;[lx,ly]=[[-hw+2*hw*f,-hh],[hw,-hh+2*hh*f],[hw-2*hw*f,hh],[-hw,hh-2*hh*f]][e]}else{const a=i/n*Math.PI*2;lx=hw*Math.cos(a);ly=hh*Math.sin(a)}
+    out.push([m.x+lx*c-ly*s,m.y+lx*s+ly*c])}return out}
+function inModel(p,m,pad=0){const c=Math.cos(-m.r*Math.PI/180),s=Math.sin(-m.r*Math.PI/180),dx=p[0]-m.x,dy=p[1]-m.y,lx=dx*c-dy*s,ly=dx*s+dy*c,hw=m.sh.w/2+pad,hh=m.sh.h/2+pad;
+  return m.sh.t==='rect'?Math.abs(lx)<=hw&&Math.abs(ly)<=hh:(lx*lx)/(hw*hw)+(ly*ly)/(hh*hh)<=1}
+function mDist(a,b){if(a.sh.t==='circle'&&b.sh.t==='circle')return Math.max(0,hyp([a.x,a.y],[b.x,b.y])-a.sh.w/2-b.sh.w/2);
+  const pa=perim(a,28),pb=perim(b,28);let d=1e9;for(const p of pa)for(const q of pb)d=Math.min(d,hyp(p,q));if(pa.some(p=>inModel(p,b))||pb.some(q=>inModel(q,a)))return 0;return d}
+function ptModelDist(p,m){if(inModel(p,m))return 0;if(m.sh.t==='circle')return hyp(p,[m.x,m.y])-m.sh.w/2;let d=1e9;for(const q of perim(m,36))d=Math.min(d,hyp(p,q));return d}
+
+/* ---------- terrain / layout ---------- */
+let L=null; // current layout processed
+function layoutKeys(){const a=S.dispA,d=S.dispD;const base=a===d?`${a}-mirror`:null;
+  const ks=Object.keys(MI.layouts);const pref=base?[base]:[`${a}-vs-${d}`,`${d}-vs-${a}`];
+  for(const p of pref){const f=ks.filter(k=>k.startsWith(p+'-')).sort();if(f.length)return f}return[]}
+function buildLayout(){const keys=layoutKeys();const k=keys[Math.min(S.layoutIdx,keys.length-1)];const r=MI.layouts[k];
+  const mk=pts=>({pts,bb:bbox(pts)});
+  const areas=[],walls=[],obst=[];
+  for(const t of r.t){const area=t.b||t.w[0];if(!area)continue;areas.push(mk(area));t.w.forEach(w=>walls.push(mk(w)));t.o.forEach(o=>obst.push(mk(o)))}
+  // swapped orientation: key "x-vs-y" has attacker=x. If our attacker is y, mirror the board (180°) so attacker zone stays on attacker side
+  const flip=false; // il rosso (attaccante) resta l'attaccante a prescindere dal mazzo
+  const F=p=>flip?[BW-p[0],BH-p[1]]:p, FP=o=>({pts:o.pts.map(F),bb:bbox(o.pts.map(F))});
+  const zones={a:(flip?r.z.d:r.z.a).map(z=>z.map(F)),d:(flip?r.z.a:r.z.d).map(z=>z.map(F))};
+  const objs=r.o.map(([x,y,t])=>{let tt=t;if(flip&&t==='home-attacker')tt='home-defender';else if(flip&&t==='home-defender')tt='home-attacker';const p=F([x,y]);return{x:p[0],y:p[1],t:tt}});
+  L={key:k,keys,dep:r.dep,areas:areas.map(FP),walls:walls.map(FP),obst:obst.map(FP),zones,objs};
+  for(const o of L.objs){o.area=L.areas.find(a=>pip([o.x,o.y],a.pts))||null}
+}
+function modelInArea(m,A){if(pip([m.x,m.y],A.pts))return true;const pr=perim(m,16);if(pr.some(p=>pip(p,A.pts)))return true;return A.pts.some(v=>inModel(v,m))}
+function inZone(m,z){return perim(m,12).some(p=>z.some(poly=>pip(p,poly)))||z.some(poly=>pip([m.x,m.y],poly))}
+
+/* ---------- units ---------- */
+const HULLS=[[/hekaton/i,8.7,5.1],[/sagitaur/i,5.5,3.4],[/plagueburst crawler/i,6,3.8],[/miasmic malignifier/i,3.5,3.5],[/land raider/i,7.2,4.6],[/baneblade|shadowsword|stormlord|stormsword|banehammer|banesword|doomhammer|hellhammer/i,10.2,5.8],[/repulsor/i,6.6,4.3],[/gladiator/i,6.3,4.2],[/impulsor/i,5,3.5],[/rhino|razorback|predator|whirlwind|vindicator|hunter|stalker|immolator|exorcist|castigator|sicaran|land speeder storm/i,4.8,3.2],[/leman russ|rogal dorn/i,5.6,3.9],[/chimera|hydra|basilisk|wyvern|manticore|deathstrike|taurox/i,5,3.4],[/battlewagon|gunwagon|bonebreaka|hunta rig|kill rig/i,7,4.4],[/trukk/i,5.2,3],[/sentinel/i,2.5,2.5],[/dreadnought|contemptor|redemptor|brutalis|ballistus/i,2.8,2.8]];
+function parseBase(s,kw,name){s=(s||'').toLowerCase();let m=s.match(/(\d+(?:\.\d+)?)\s*x\s*(\d+(?:\.\d+)?)\s*mm/);
+  if(m)return{t:'oval',w:+m[1]/MM,h:+m[2]/MM,src:s};m=s.match(/(\d+(?:\.\d+)?)\s*mm/);if(m)return{t:'circle',w:+m[1]/MM,h:+m[1]/MM,src:s};
+  for(const[re,w,h]of HULLS)if(re.test(name))return{t:'rect',w,h,src:'scafo stimato'};
+  if(kw.includes('VEHICLE'))return{t:'rect',w:5,h:3.4,src:'scafo stimato'};if(kw.includes('MONSTER'))return{t:'circle',w:100/MM,h:100/MM,src:'stima'};return{t:'circle',w:32/MM,h:32/MM,src:'stima'}}
+const HK='tavolo40k:hulls:v1';const hullOv=()=>{try{return JSON.parse(localStorage.getItem(HK)||'{}')}catch{return{}}};
+function baseFor(d,i){const m=d[4][i];const b=parseBase(m[6],d[3],m[0]);const o=hullOv()[d[0]+':'+i];if(o&&b.src.includes('stima'))return{...b,t:b.t==='circle'&&o[0]===o[1]?'circle':'rect',w:o[0]/MM,h:o[1]/MM,src:'misurata da te'};return b}
+const num=s=>parseInt(String(s).replace(/[^\d-]/g,''))||0;
+function refreshAll(){afterLoad();renderSlots();rulerUI();rbSig='';applyPhase();renderRound();draw()}
+let setupStep=1;
+function applyPhase(){const su=!!S.setup;document.body.classList.toggle('setup',su);document.body.classList.toggle('s2',su&&setupStep===2);
+  $('#pMission').hidden=!(su&&setupStep===1);$('#pArmy').hidden=su&&setupStep!==2;
+  $('#pMissionR').hidden=setupStep!==1;$('#pArmyR').hidden=setupStep!==2;
+  $('#aheadRnote').textContent=setupStep===1?'Mazzo e missione primaria del difensore, schierato a destra.':'Lista del difensore, schierato a destra.';
+  $('#ahead').innerHTML=su?(setupStep===1?'<h2><span class="side" style="background:var(--att)"></span>Giocatore 1 · Attaccante</h2><p class="note">Mazzo e missione primaria dell’attaccante, schierato a sinistra. Il layout si sceglie sopra il tavolo.</p>':'<h2><span class="side" style="background:var(--att)"></span>Giocatore 1 · Attaccante</h2><p class="note">Lista dell’attaccante, schierato a sinistra. Le unità vanno sul tavolo nel passo successivo.</p>'):'';
+  $('#ahead').hidden=!su;$('#missionBtn').hidden=su;
+  if(su){openPop(null);sel=null;placing=null;if(setupStep===2)$('#addBox').open=true}else $('#addBox').open=false;
+  renderRound();renderUnits();hud();requestAnimationFrame(()=>{resize();fit()})}
+function openPop(id){for(const k of ['popMission','popDice']){const el=$('#'+k);el.hidden=k===id?!el.hidden:true}
+  const m=!$('#popMission').hidden,d=!$('#popDice').hidden;$('#missionBtn').classList.toggle('on',m);$('#missionBtn').setAttribute('aria-pressed',m);
+  const db=$('#diceBtn');if(db){db.classList.toggle('on',d);db.setAttribute('aria-pressed',d)}}
+$('#missionBtn').onclick=()=>openPop('popMission');
+document.addEventListener('click',e=>{if(e.target.closest('[data-pop]'))openPop(null)});
+function togglePanel(){const on=document.body.classList.toggle('nopanel');$('#ptog').innerHTML=on?'&#8250;':'&#8249;';try{localStorage.setItem('tavolo40k:nopanel',on?'1':'')}catch{}requestAnimationFrame(()=>{resize();fit()})}
+function toggleFull(){if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen?.().catch(()=>toast('Schermo intero non disponibile qui'))}
+function toggleKeys(){$('#keys').hidden=!$('#keys').hidden}
+function resetGame(all){
+  if(!confirm(all?'Azzerare tutto? Spariscono anche le liste degli eserciti. Puoi tornare indietro con Annulla.':'Ricominciare la partita? Le unità tornano tra quelle da schierare, round e turni ripartono. Puoi tornare indietro con Annulla.'))return;
+  snapshot();
+  if(all)S.units=[];
+  else for(const u of S.units){u.loc='off';u.shot=false;for(const m of u.models){m.dead=false;m.ax=m.ay=null}}
+  S.deploy=true;S.setup=!!all;setupStep=1;S.round=1;S.turn=S.first??0;sel=null;placing=null;ruler=[];rulerLive=null;losA=losB=null;
+  save();refreshAll();setTool('move');toast(all?'Tavolo azzerato':'Partita ricominciata: si riparte dallo schieramento')}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-gm]');if(!b)return;const g=b.dataset.gm;$('#gmenu').open=false;
+  if(g==='setup'){S.setup=true;setupStep=1;applyPhase();save()}if(g==='saves')$('#saves').hidden=false;if(g==='savesX')$('#saves').hidden=true;
+  if(g==='restart')resetGame(false);if(g==='wipe')resetGame(true);if(g==='panel')togglePanel();if(g==='full')toggleFull();if(g==='keys')toggleKeys()});
+document.addEventListener('click',e=>{if(!e.target.closest('#gmenu'))$('#gmenu').open=false});
+$('#ptog').onclick=togglePanel;
+addEventListener('fullscreenchange',()=>requestAnimationFrame(()=>{resize();fit()}));
+if(localStorage.getItem('tavolo40k:nopanel')){document.body.classList.add('nopanel');$('#ptog').innerHTML='&#8250;'}
+function snapshot(){undoStack.push(JSON.stringify(S));if(undoStack.length>120)undoStack.shift()}
+function undo(){const s=undoStack.pop();if(!s)return toast('Niente da annullare');S=JSON.parse(s);buildLayout();sel=null;refreshAll()}
+const unitOf=id=>S.units.find(u=>u.id===id);
+const alive=u=>u.models.filter(m=>!m.dead);
+const onBoard=()=>S.units.filter(u=>u.loc==='board');
+
+function addUnit(o){snapshot();const u={id:'u'+(S.seq++),side,loc:'off',name:o.name,ds:o.ds||null,dsName:o.dsName||'',kw:o.kw||[],pts:o.pts||0,shot:false,models:o.models.map((m,i)=>({id:'m'+(S.seq++),nm:m.nm,M:m.M,OC:m.OC,prof:m.prof,sh:m.sh,r:0,x:0,y:0,ax:null,ay:null,dead:false}))};S.units.push(u);save();renderUnits();toast(S.setup?`Aggiunta: ${u.name} (${SIDE[side].toLowerCase()})`:`Aggiunta: ${u.name}. Premi “Schiera” per metterla in tavolo.`)}
+
+function formation(u,cx0,cy0,rot=0,kind='grid'){const ms=alive(u);const n=ms.length;const maxw=Math.max(...ms.map(m=>Math.max(m.sh.w,m.sh.h)));const gap=maxw+0.5;
+  const cols=kind==='line'?n:kind==='double'?Math.ceil(n/2):Math.max(1,Math.ceil(Math.sqrt(n*1.6)));const rows=Math.ceil(n/cols);const a=rot*Math.PI/180,c=Math.cos(a),sn=Math.sin(a);
+  ms.forEach((m,i)=>{const col=i%cols,r=Math.floor(i/cols);const lx=(col-(Math.min(cols,n)-1)/2)*gap,ly=(r-(rows-1)/2)*gap;m.x=cx0+lx*c-ly*sn;m.y=cy0+lx*sn+ly*c;m.r=rot;m.ax=null;m.ay=null})}
+
+/* ---------- LOS ---------- */
+function losModels(a,b,n=14){const pa=[[a.x,a.y],...perim(a,n)],pb=[[b.x,b.y],...perim(b,n)];
+  const aIn=L.areas.filter(A=>modelInArea(a,A)),bIn=L.areas.filter(A=>modelInArea(b,A));
+  const obs=L.areas.filter(A=>!aIn.includes(A)&&!bIn.includes(A));
+  const clear=(p,q)=>!obs.some(A=>segPoly(p,q,A))&&!L.walls.some(W=>segPoly(p,q,W));
+  const lines=[];let anyClear=false;const facing=pb.slice(1).filter(q=>(q[0]-b.x)*(a.x-b.x)+(q[1]-b.y)*(a.y-b.y)>=-1e-6);
+  const seen=new Set();
+  for(const p of pa)for(let j=0;j<pb.length;j++){const q=pb[j];const c=clear(p,q);if(c){anyClear=true;seen.add(j)}lines.push([p,q,c])}
+  const fully=facing.every(q=>seen.has(pb.indexOf(q)));
+  const infantryish=u=>u.kw.some(k=>['INFANTRY','BEASTS','SWARM'].includes(k));
+  return{visible:anyClear,fully,lines,bIn,aIn,dist:mDist(a,b),wallsBlock:!fully}}
+function losUnits(ua,ub){const A=alive(ua),B=alive(ub);const tgtInf=ub.kw.some(k=>['INFANTRY','BEASTS','SWARM'].includes(k));let seers=0,coverFor=0;const per=[];
+  for(const a of A){let vis=0,full=0,cov=true,anyVisible=false;for(const b of B){const r=losModels(a,b,8);let v=r.visible;
+      const hid=tgtInf&&!ub.shot&&r.bIn.length>0;const det=hid?(r.fully?15:12):Infinity;if(v&&r.dist>det)v=false;
+      if(v){vis++;anyVisible=true}if(v&&r.fully)full++;
+      const mCover=(tgtInf&&r.bIn.length>0)||!r.fully;if(!mCover)cov=false}
+    if(anyVisible){seers++;if(cov)coverFor++}per.push({vis,full})}
+  return{seers,total:A.length,coverFor,per}}
+
+/* ---------- objectives ---------- */
+function objControl(o){const sum=[0,0];for(const u of onBoard())for(const m of alive(u)){if(!(m.OC>0))continue;
+    const inR=o.area?modelInArea(m,o.area):ptModelDist([o.x,o.y],m)<=3+20/MM;if(inR)sum[u.side]+=m.OC}return sum}
+
+/* ---------- rendering ---------- */
+function resize(){const r=cv.getBoundingClientRect(),d=devicePixelRatio||1;cv.width=r.width*d;cv.height=r.height*d;draw()}
+function fit(){const r=cv.getBoundingClientRect();if(r.width<60||r.height<60)return;const s=Math.min((r.width-40)/BW,(r.height-40)/BH);view.s=s;view.x=(r.width-BW*s)/2;view.y=(r.height-BH*s)/2;draw()}
+const W2S=(x,y)=>[view.x+x*view.s,view.y+y*view.s];
+const S2W=(x,y)=>[(x-view.x)/view.s,(y-view.y)/view.s];
+function poly(pts,close=true){cx.beginPath();pts.forEach((p,i)=>i?cx.lineTo(...W2S(...p)):cx.moveTo(...W2S(...p)));if(close)cx.closePath()}
+let hatch=null;
+function hatchPat(){if(hatch)return hatch;const c=document.createElement('canvas');c.width=c.height=12;const g=c.getContext('2d');g.fillStyle='#ccc3b2';g.fillRect(0,0,12,12);g.strokeStyle='#9d9585';g.lineWidth=1.4;g.beginPath();g.moveTo(-2,14);g.lineTo(14,-2);g.stroke();hatch=cx.createPattern(c,'repeat');return hatch}
+function label(t,x,y,col='#fff',bg='#000c',size=12){cx.font=`600 ${size}px Barlow`;const w=cx.measureText(t).width+10;cx.fillStyle=bg;cx.beginPath();cx.roundRect(x-w/2,y-size/2-4,w,size+8,6);cx.fill();cx.fillStyle=col;cx.textAlign='center';cx.textBaseline='middle';cx.fillText(t,x,y)}
+function drawModel(m,u,ghost=false){const[px,py]=W2S(m.x,m.y),s=view.s;cx.save();cx.translate(px,py);cx.rotate(m.r*Math.PI/180);
+  const w=m.sh.w*s,h=m.sh.h*s;cx.beginPath();if(m.sh.t==='rect')cx.roundRect(-w/2,-h/2,w,h,Math.min(w,h)*.12);else cx.ellipse(0,0,w/2,h/2,0,0,Math.PI*2);
+  cx.globalAlpha=ghost?.28:1;cx.fillStyle=COL[u.side];cx.fill();cx.lineWidth=Math.max(1,s*.06);cx.strokeStyle=sel===u.id&&!ghost?'#26e0f2':'#0b0b0b';if(sel===u.id&&!ghost)cx.lineWidth=Math.max(2,s*.1);cx.stroke();
+  if(!ghost&&m.sh.t!=='circle'){cx.strokeStyle='#fff8';cx.lineWidth=1;cx.beginPath();cx.moveTo(w*.15,0);cx.lineTo(w/2-2,0);cx.stroke()}
+  cx.restore();
+  if(!ghost&&s*Math.min(m.sh.w,m.sh.h)>18){cx.fillStyle='#fff';cx.font=`600 ${Math.min(13,s*.45)}px Barlow`;cx.textAlign='center';cx.textBaseline='middle';cx.fillText(u.name.slice(0,2).toUpperCase(),px,py)}}
+function draw(){if(!L)return;const d=devicePixelRatio||1;cx.setTransform(d,0,0,d,0,0);const r=cv.getBoundingClientRect();cx.clearRect(0,0,r.width,r.height);const s=view.s;
+  // board
+  cx.fillStyle='#e9e4d6';cx.fillRect(view.x,view.y,BW*s,BH*s);
+  if($('#vZones').checked){[['a','#c23b3466'],['d','#2f6db566']].forEach(([k,c])=>{cx.fillStyle=c;L.zones[k].forEach(z=>{poly(z);cx.fill()})})}
+  if($('#vGrid').checked){cx.lineWidth=1;for(let i=0;i<=BW;i++){cx.strokeStyle=i%6?'#0000001a':'#00000040';cx.beginPath();cx.moveTo(...W2S(i,0));cx.lineTo(...W2S(i,BH));cx.stroke()}for(let j=0;j<=BH;j++){cx.strokeStyle=j%6?'#0000001a':'#00000040';cx.beginPath();cx.moveTo(...W2S(0,j));cx.lineTo(...W2S(BW,j));cx.stroke()}}
+  cx.setLineDash([8,6]);cx.strokeStyle='#0005';cx.beginPath();cx.moveTo(...W2S(BW/2,0));cx.lineTo(...W2S(BW/2,BH));cx.moveTo(...W2S(0,BH/2));cx.lineTo(...W2S(BW,BH/2));cx.stroke();cx.setLineDash([]);
+  if($('#vTer').checked){const hp=hatchPat();for(const A of L.areas){poly(A.pts);cx.fillStyle=hp;cx.fill();cx.strokeStyle='#151515';cx.lineWidth=2;cx.stroke()}
+    for(const W of L.walls){poly(W.pts);cx.fillStyle='#2f6b4c';cx.fill();cx.strokeStyle='#0d2418';cx.lineWidth=1;cx.stroke()}
+    for(const O of L.obst){poly(O.pts);cx.fillStyle='#dc8a22';cx.fill()}}
+  // objectives
+  for(const o of L.objs){const[px,py]=W2S(o.x,o.y);const ctl=objControl(o);
+    if(!o.area){cx.beginPath();cx.arc(px,py,(3+20/MM)*s,0,Math.PI*2);cx.strokeStyle='#0006';cx.setLineDash([4,4]);cx.stroke();cx.setLineDash([])}
+    else if(ctl[0]!==ctl[1]&&$('#vObj').checked){poly(o.area.pts);cx.strokeStyle=COL[ctl[0]>ctl[1]?0:1];cx.lineWidth=4;cx.stroke()}
+    cx.beginPath();cx.arc(px,py,20/MM*s,0,Math.PI*2);cx.fillStyle='#fff';cx.fill();cx.lineWidth=3;cx.strokeStyle=o.t==='home-attacker'?COL[0]:o.t==='home-defender'?COL[1]:o.t==='centre'?'#111':'#1f8a7a';cx.stroke();
+    cx.fillStyle=cx.strokeStyle;cx.font=`700 ${Math.max(9,s*.6)}px Barlow Condensed`;cx.textAlign='center';cx.textBaseline='middle';cx.fillText(o.t==='centre'?'C':o.t==='expansion'?'E':'H',px,py+1);
+    if($('#vObj').checked&&(ctl[0]||ctl[1]))label(`${ctl[0]} · ${ctl[1]}`,px,py+20/MM*s+12,'#fff',ctl[0]>ctl[1]?COL[0]:ctl[1]>ctl[0]?COL[1]:'#333c',11)}
+  // ruler
+  const R=rulerLive?[...ruler,rulerLive]:ruler;
+  if(R.length>1){cx.strokeStyle='#ffd400';cx.lineWidth=3;poly(R,false);cx.stroke();let tot=0;for(let i=1;i<R.length;i++){tot+=hyp(R[i-1],R[i]);const[mx,my]=W2S((R[i-1][0]+R[i][0])/2,(R[i-1][1]+R[i][1])/2);label(hyp(R[i-1],R[i]).toFixed(1)+'"',mx,my-12,'#111','#ffd400')}
+    R.forEach(p=>{const[px,py]=W2S(...p);cx.beginPath();cx.arc(px,py,4,0,7);cx.fillStyle='#ffd400';cx.fill()});const[ex,ey]=W2S(...R[R.length-1]);label('Totale '+tot.toFixed(1)+'"',ex,ey+20,'#ffd400','#111e',13)}
+  // units
+  const selU=sel&&unitOf(sel);
+  for(const u of onBoard())for(const m of alive(u))if(m.ax!=null&&(m.ax!==m.x||m.ay!==m.y))drawModel({...m,x:m.ax,y:m.ay},u,true);
+  if(selU&&selU.loc==='board'){
+    if($('#vEng').checked)for(const m of alive(selU)){cx.beginPath();const[px,py]=W2S(m.x,m.y);cx.ellipse(px,py,(m.sh.w/2+2)*s,(m.sh.h/2+2)*s,m.r*Math.PI/180,0,7);cx.fillStyle='#26e0f214';cx.fill();cx.strokeStyle='#26e0f288';cx.lineWidth=1;cx.stroke()}
+    if($('#vCoh').checked){const ms=alive(selU);for(let i=0;i<ms.length;i++)for(let j=i+1;j<ms.length;j++){const d=mDist(ms[i],ms[j]);if(d<=2){cx.strokeStyle='#26e0f2aa';cx.lineWidth=2;cx.beginPath();cx.moveTo(...W2S(ms[i].x,ms[i].y));cx.lineTo(...W2S(ms[j].x,ms[j].y));cx.stroke()}}}}
+  for(const u of onBoard())for(const m of alive(u))drawModel(m,u);
+  if($('#vNames').checked)for(const u of onBoard()){const ms=alive(u);if(!ms.length)continue;let x=0,yM=-1e9;for(const m of ms){x+=m.x;yM=Math.max(yM,m.y+Math.max(m.sh.w,m.sh.h)/2)}x/=ms.length;const[px,py]=W2S(x,yM);label(u.name,px,py+12,'#fff',COL[u.side]+(u.id===sel?'f0':'a6'),11)}
+  if(tool==='move'&&!placing&&selU&&selU.loc==='board'){const m=curModel(selU);if(m){const[hx,hy]=W2S(...handlePos(m)),[px,py]=W2S(m.x,m.y);cx.strokeStyle='#ffd400';cx.lineWidth=2;cx.beginPath();cx.moveTo(px,py);cx.lineTo(hx,hy);cx.stroke();cx.beginPath();cx.arc(hx,hy,7,0,7);cx.fillStyle='#ffd400';cx.fill();cx.strokeStyle='#000';cx.lineWidth=1.5;cx.stroke()}}
+  // movement labels
+  for(const u of onBoard())for(const m of alive(u))if(m.ax!=null){const d=hyp([m.ax,m.ay],[m.x,m.y]);if(d<0.05)continue;const M=num(m.M);
+    cx.strokeStyle='#fff';cx.setLineDash([5,4]);cx.lineWidth=1.5;cx.beginPath();cx.moveTo(...W2S(m.ax,m.ay));cx.lineTo(...W2S(m.x,m.y));cx.stroke();cx.setLineDash([]);
+    if(u.id===sel||alive(u).length<=3){const[px,py]=W2S(m.x,m.y);const c=!M||d<=M+0.01?'#3faa62':d<=M+6?'#e0a21a':'#e2463a';label(d.toFixed(1)+'"',px,py-m.sh.h/2*s-12,'#fff',c,12)}}
+  // LOS lines
+  if(losA){const a=findModel(losA);const b=losB?findModel(losB):null;if(a&&b){const r=losModels(a.m,b.m,10);for(const[p,q,c]of r.lines){if(!c)continue;cx.strokeStyle='#3faa6255';cx.lineWidth=1;cx.beginPath();cx.moveTo(...W2S(...p));cx.lineTo(...W2S(...q));cx.stroke()}
+      if(!r.visible){cx.strokeStyle='#e2463a';cx.setLineDash([6,5]);cx.lineWidth=2;cx.beginPath();cx.moveTo(...W2S(a.m.x,a.m.y));cx.lineTo(...W2S(b.m.x,b.m.y));cx.stroke();cx.setLineDash([])}}
+    if(a){const[px,py]=W2S(a.m.x,a.m.y);cx.beginPath();cx.arc(px,py,a.m.sh.w/2*s+6,0,7);cx.strokeStyle='#ffd400';cx.lineWidth=3;cx.stroke()}}
+  // placing ghost
+  if(placing&&hover){const u=unitOf(placing.id);const tmp=JSON.parse(JSON.stringify(u));formation(tmp,hover[0],hover[1],placing.rot,placing.kind);for(const m of alive(tmp))drawModel(m,tmp,true)}
+  // edge labels
+  cx.strokeStyle='#000';cx.lineWidth=2;cx.strokeRect(view.x,view.y,BW*s,BH*s);
+}
+function findModel(id){for(const u of S.units)for(const m of u.models)if(m.id===id)return{u,m};return null}
+function modelAt(p){const us=onBoard();for(let i=us.length-1;i>=0;i--){const ms=alive(us[i]);for(let j=ms.length-1;j>=0;j--)if(inModel(p,ms[j],0.15))return{u:us[i],m:ms[j]}}return null}
+
+/* ---------- HUD ---------- */
+function coherency(u){const ms=alive(u);if(ms.length<2)return true;const n=ms.length,need=1;
+  return ms.every(a=>ms.filter(b=>b!==a&&mDist(a,b)<=2).length>=Math.min(need,n-1))&&ms.every(a=>ms.every(b=>mDist(a,b)<=9))}
+function statBox(k,v){return`<div><small>${k}</small><b>${esc(v||'–')}</b></div>`}
+function hud(){renderRotbar();const h=$('#hud');let html='',acts='';
+  if(tool==='los'&&losA){const a=findModel(losA),b=losB&&findModel(losB);
+    if(a&&b){const r=losModels(a.m,b.m,14);const inf=b.u.kw.some(k=>['INFANTRY','BEASTS','SWARM'].includes(k));const hid=inf&&!b.u.shot&&r.bIn.length>0;const det=hid?(r.fully?15:12):null;const vis=r.visible&&!(det&&r.dist>det);
+      const cover=(inf&&r.bIn.length>0)||!r.fully;const U2=losUnits(a.u,b.u);
+      html=`<div class="ih"><div><div class="note">Linea di tiro</div><h3><span style="color:${COL[a.u.side]}">${esc(a.u.name)}</span> → <span style="color:${COL[b.u.side]}">${esc(b.u.name)}</span></h3></div><button class="ghost x" data-i="close" aria-label="Chiudi">×</button></div>
+      <div class="los-big" style="color:${vis?(r.fully?'var(--ok)':'var(--warn)'):'var(--bad)'}">${vis?(r.fully?'Pienamente visibile':'Visibile in parte'):'Non visibile'}</div>
+      <div class="chips">${cover&&vis?'<span class="pill y">Copertura: −1 BS</span>':''}${hid?`<span class="pill">Hidden: visibile entro ${det}"</span>`:''}</div>
+      <div class="kv"><span>Distanza</span><b>${r.dist.toFixed(1)}" bordo-bordo</b>
+      <span>Linee libere</span><b>${r.visible?`${r.lines.filter(l=>l[2]).length} su ${r.lines.length}`:'nessuna: bloccata dal terreno'}</b>
+      <span>Unità</span><b>${U2.seers}/${U2.total} modelli vedono il bersaglio${U2.seers?`, ${U2.coverFor} con copertura`:''}</b></div>
+      <p class="note" style="margin:8px 0 0">Calcolo dall'alto: aree terreno = Obscuring, muri = Solid. Altezze e Plunging Fire esclusi.</p>`}
+    else if(a)html=`<div class="ih"><div><div class="note">Linea di tiro</div><h3 style="color:${COL[a.u.side]}">${esc(a.u.name)}</h3></div><button class="ghost x" data-i="close" aria-label="Chiudi">×</button></div><p style="margin:8px 0 0">Ora clicca un modello bersaglio.</p>`}
+  else if(sel&&!placing){const u=unitOf(sel);if(u){const ms=alive(u),p=u.models[0].prof||[];const moved=ms.filter(m=>m.ax!=null&&hyp([m.ax,m.ay],[m.x,m.y])>0.05);const mx=moved.length?Math.max(...moved.map(m=>hyp([m.ax,m.ay],[m.x,m.y]))):0;const M=num(u.models[0].M);
+    const coh=u.loc==='board'?coherency(u):null;const enemyZone=u.loc==='board'&&ms.some(m=>inZone(m,L.zones[u.side?'a':'d']));
+    const st={board:'Sul tavolo',off:'Da schierare',reserve:'In riserva strategica',dead:'Distrutta'}[u.loc];
+    const pc=mx?Math.min(100,mx/(M+6||1)*100):0,col=!M||mx<=M+.01?'var(--ok)':mx<=M+6?'var(--warn)':'var(--bad)';
+    html=`<div class="ih"><div class="bar" style="--c:${COL[u.side]}"></div><div><h3>${esc(u.name)}</h3><div class="note">${esc(u.dsName||'Unità personalizzata')}${u.dsName&&u.dsName!==u.name?'':''}</div></div><button class="ghost x" data-i="close" aria-label="Deseleziona">×</button></div>
+    ${p.length?`<div class="stats">${statBox('M',p[0])}${statBox('T',p[1])}${statBox('Sv',p[2])}${statBox('Inv',p[5]&&p[5]!=='-'?p[5]+'++':'–')}${statBox('W',p[3])}${statBox('OC',p[4])}</div>`:''}
+    <div class="chips"><span class="pill">${st}</span><span class="pill">${ms.length}/${u.models.length} modelli</span>${coh===null?'':coh?'<span class="pill g">In coesione</span>':'<span class="pill r">Fuori coesione</span>'}${enemyZone?'<span class="pill r">In zona nemica</span>':''}</div>
+    ${u.loc==='board'&&!S.deploy?`<div class="mv"><div class="row" style="justify-content:space-between"><span class="note">Movimento nel turno</span><b>${mx.toFixed(1)}" <span class="note">/ M ${esc(u.models[0].M)}</span></b></div><div class="track"><i style="width:${pc}%;background:${col}"></i></div></div>`:''}`;
+    const a2=ms.length;
+    acts=`<div class="ctl"><span class="lbl">Azioni</span>
+      ${u.loc==='board'?'':u.loc==='dead'?'':`<button class="sm pri" data-i="deploy">${u.loc==='reserve'?'Entra dalla riserva':'Schiera'}</button>`}
+      <button class="sm" data-i="kill" ${a2?'':'disabled'}>− Modello</button><button class="sm" data-i="heal" ${a2<u.models.length?'':'disabled'}>+ Ripristina</button>
+      ${u.loc!=='reserve'&&u.loc!=='dead'?'<button class="sm" data-i="reserve">In riserva</button>':''}${u.loc==='board'?'<button class="sm" data-i="off">Togli dal tavolo</button>':''}
+      <label class="ck" style="font-size:14px;min-height:32px"><input type="checkbox" data-i="shot" ${u.shot?'checked':''}> Ha sparato (non Hidden)</label></div>`}}
+  h.innerHTML=html;$('#iacts').innerHTML=acts;$('#insp').hidden=!html&&!$('#rotbar').innerHTML}
+$('#insp').addEventListener('click',e=>{const el=e.target.closest('[data-i]');if(!el)return;const a=el.dataset.i;
+  if(a==='close'){sel=null;losA=losB=null;renderUnits();hud();draw();return}const u=sel&&unitOf(sel);if(u)unitAction(u,a,el)});
+const HINTS={move:'Muovi: trascina un modello · Shift per l\'unità intera · tasto destro o spazio per spostare la vista',ruler:'Metro: trascina per misurare · Shift per aggiungere un tratto · un clic o Esc lo rimuove',los:'Mira: clicca il modello che osserva, poi il bersaglio',remove:'Rimuovi: clicca un modello per toglierlo (Ctrl Z per annullare)',pan:'Vista: trascina per spostare, rotella per zoom'};
+function rulerUI(){const c=$('#rulerChip');if(ruler.length<2){c.hidden=true;c.innerHTML='';return}let t=0;for(let i=1;i<ruler.length;i++)t+=hyp(ruler[i-1],ruler[i]);c.hidden=false;c.innerHTML=`Metro ${t.toFixed(1)}"<button id="rulerClr">Rimuovi metro</button>`;$('#rulerClr').onclick=()=>{ruler=[];rulerUI();draw()}}
+function setHint(t){$('#hint').textContent=t}
+let toastT=0;function toast(t){const c=$('#toast');c.textContent='';const d=document.createElement('div');d.textContent=t;c.append(d);clearTimeout(toastT);toastT=setTimeout(()=>{c.textContent=''},3500)}
+
+/* ---------- tools ---------- */
+const TOOLS=[['move','Muovi','V'],['ruler','Metro','M'],['los','Mira','L'],['remove','Rimuovi','X'],['pan','Vista','H']];
+const ICON={"dice":"<rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"3\"/><circle cx=\"8\" cy=\"8\" r=\"1.2\"/><circle cx=\"12\" cy=\"12\" r=\"1.2\"/><circle cx=\"16\" cy=\"16\" r=\"1.2\"/>","move": "<path d=\"M5 9l-3 3 3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20\"/>", "ruler": "<path d=\"M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.4 2.4 0 0 1 0-3.4l2.6-2.6a2.4 2.4 0 0 1 3.4 0z\"/><path d=\"M14.5 12.5l2-2M11.5 9.5l2-2M8.5 6.5l2-2M17.5 15.5l2-2\"/>", "los": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><circle cx=\"12\" cy=\"12\" r=\"2\"/><path d=\"M22 12h-4M6 12H2M12 6V2M12 22v-4\"/>", "remove": "<path d=\"M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6\"/>", "pan": "<path d=\"M18 11V6a2 2 0 0 0-4 0v5M14 10V4a2 2 0 0 0-4 0v6M10 10.5V6a2 2 0 0 0-4 0v8a8 8 0 0 0 8 8h2a8 8 0 0 0 8-8v-3a2 2 0 0 0-4 0\"/>", "whole": "<circle cx=\"6\" cy=\"8\" r=\"3\"/><circle cx=\"18\" cy=\"8\" r=\"3\"/><circle cx=\"12\" cy=\"16\" r=\"3\"/>"};
+const ico=k=>`<svg class="i" viewBox="0 0 24 24">${ICON[k]}</svg>`;
+$('#tools').innerHTML=TOOLS.map(([k,n,key],i)=>`<button data-tool="${k}" title="${n} (${i+1} o ${key})" aria-keyshortcuts="${i+1} ${key}"><kbd>${i+1}</kbd>${ico(k)}<span>${n}</span></button>`).join('')+`<button id="wholeBtn" class="tog" title="Trascinando un modello sposti tutta l'unità (U, o tieni Shift)" aria-keyshortcuts="U" aria-pressed="false"><kbd>U</kbd>${ico('whole')}<span>Unità</span></button><button id="diceBtn" class="tog" title="Dadi (D)" aria-keyshortcuts="D" aria-pressed="false"><kbd>D</kbd>${ico('dice')}<span>Dadi</span></button>`;
+let whole=false;
+function setTool(t){tool=t;placing=null;rbSig='';$$('#tools [data-tool]').forEach(b=>b.classList.toggle('on',b.dataset.tool===t));if(t!=='los'){losA=losB=null}setHint(HINTS[t]);hud();draw()}
+$('#tools').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.id==='diceBtn'){openPop('popDice');return}if(b.id==='wholeBtn'){whole=!whole;b.classList.toggle('on',whole);b.setAttribute('aria-pressed',whole);return}setTool(b.dataset.tool)});
+
+/* ---------- pointer ---------- */
+let drag=null;const pointers=new Map();let pinch=null,spaceDown=false;
+function pos(e){const r=cv.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]}
+cv.addEventListener('contextmenu',e=>e.preventDefault());
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);const sp=pos(e);pointers.set(e.pointerId,sp);
+  if(pointers.size===2){const[a,b]=[...pointers.values()];pinch={d:hyp(a,b),s:view.s,c:[(a[0]+b[0])/2,(a[1]+b[1])/2],vx:view.x,vy:view.y};drag=null;return}
+  const w=S2W(...sp);
+  if(e.button===2||e.button===1||tool==='pan'||spaceDown){drag={type:'pan',sp,vx:view.x,vy:view.y};return}
+  if(placing){deployAt(w);return}
+  if(tool==='ruler'){if(e.shiftKey&&ruler.length)ruler.push(w);else ruler=[w];rulerLive=w;drag={type:'ruler',sp};draw();return}
+  if(tool==='move'&&sel){const u=unitOf(sel);const m=u&&u.loc==='board'&&curModel(u);if(m){const hp=W2S(...handlePos(m));if(Math.hypot(hp[0]-sp[0],hp[1]-sp[1])<14){snapshot();const all=rotTarget==='unit'||e.shiftKey||whole;const ms=all?alive(u):[m];const pv=all?rotPivot(ms):[m.x,m.y];ms.forEach(x=>{anchor(x)});
+    drag={type:'rot',ms,pv,a0:Math.atan2(w[1]-pv[1],w[0]-pv[0]),orig:ms.map(x=>[x.x,x.y,x.r])};return}}}
+  const hit=modelAt(w);
+  if(tool==='los'){if(!hit)return;if(!losA||losB){losA=hit.m.id;losB=null}else losB=hit.m.id;hud();draw();return}
+  if(tool==='remove'){if(hit)killModel(hit.u,hit.m);return}
+  if(hit){sel=hit.u.id;selM=hit.m.id;snapshot();const group=e.shiftKey||whole?alive(hit.u):[hit.m];group.forEach(m=>{anchor(m)});drag={type:'model',start:w,group,orig:group.map(m=>[m.x,m.y]),moved:false};renderUnits();hud();draw()}
+  else{sel=null;drag={type:'pan',sp,vx:view.x,vy:view.y};renderUnits();hud();draw()}});
+cv.addEventListener('pointermove',e=>{const sp=pos(e);if(pointers.has(e.pointerId))pointers.set(e.pointerId,sp);const w=S2W(...sp);hover=w;
+  if(pinch&&pointers.size===2){const[a,b]=[...pointers.values()];const k=hyp(a,b)/pinch.d;const ns=Math.max(4,Math.min(80,pinch.s*k));const c=pinch.c;view.x=c[0]-(c[0]-pinch.vx)*ns/pinch.s;view.y=c[1]-(c[1]-pinch.vy)*ns/pinch.s;view.s=ns;draw();return}
+  if(!drag){if(tool==='ruler'&&ruler.length&&!e.buttons){}if(placing)draw();if(tool==='los'&&losA&&!losB){/* preview */}return}
+  if(drag.type==='pan'){view.x=drag.vx+sp[0]-drag.sp[0];view.y=drag.vy+sp[1]-drag.sp[1];draw()}
+  else if(drag.type==='ruler'){rulerLive=w;draw()}
+  else if(drag.type==='rot'){let d=(Math.atan2(w[1]-drag.pv[1],w[0]-drag.pv[0])-drag.a0)*180/Math.PI;if(!e.altKey)d=Math.round(d/5)*5;drag.ms.forEach((m,i)=>{m.x=drag.orig[i][0];m.y=drag.orig[i][1];m.r=drag.orig[i][2]});rotateGroup(drag.ms,d,drag.pv);drag.moved=true;draw();hudThrottle()}
+  else if(drag.type==='model'){const dx=w[0]-drag.start[0],dy=w[1]-drag.start[1];drag.moved=true;drag.group.forEach((m,i)=>{m.x=Math.max(0,Math.min(BW,drag.orig[i][0]+dx));m.y=Math.max(0,Math.min(BH,drag.orig[i][1]+dy))});draw();hudThrottle()}});
+let hudT=0;function hudThrottle(){const n=performance.now();if(n-hudT>120){hudT=n;hud()}}
+function endPointer(e){pointers.delete(e.pointerId);if(pointers.size<2)pinch=null;if(!drag)return;
+  if(drag.type==='ruler'){if(rulerLive&&ruler.length&&hyp(rulerLive,ruler[ruler.length-1])>0.2)ruler.push(rulerLive);if(ruler.length<2)ruler=[];rulerLive=null;rulerUI();draw()}
+  if(drag.type==='rot'){save();hud()}
+  if(drag.type==='model'){if(!drag.moved)undoStack.pop();else{save();checkIngressAfterMove(drag.group)}hud()}
+  drag=null}
+cv.addEventListener('pointerup',endPointer);cv.addEventListener('pointercancel',endPointer);
+cv.addEventListener('wheel',e=>{e.preventDefault();if(placing){rotate(e.deltaY>0?15:-15);return}const sp=pos(e);const k=Math.exp(-e.deltaY*0.0015);const ns=Math.max(4,Math.min(80,view.s*k));view.x=sp[0]-(sp[0]-view.x)*ns/view.s;view.y=sp[1]-(sp[1]-view.y)*ns/view.s;view.s=ns;draw()},{passive:false});
+function zoomBy(k){const r=cv.getBoundingClientRect();const sp=[r.width/2,r.height/2];const ns=Math.max(4,Math.min(80,view.s*k));view.x=sp[0]-(sp[0]-view.x)*ns/view.s;view.y=sp[1]-(sp[1]-view.y)*ns/view.s;view.s=ns;draw()}
+$('#zIn').onclick=()=>zoomBy(1.25);$('#zOut').onclick=()=>zoomBy(0.8);$('#zFit').onclick=fit;
+
+function killModel(u,m){snapshot();m.dead=true;if(!alive(u).length){u.loc='dead';toast(`${u.name} è stata distrutta`)}save();renderUnits();hud();draw()}
+let selM=null,rotTarget='model';
+function anchor(m){if(!S.deploy&&m.ax==null){m.ax=m.x;m.ay=m.y}}
+function rotPivot(ms){return[ms.reduce((s,m)=>s+m.x,0)/ms.length,ms.reduce((s,m)=>s+m.y,0)/ms.length]}
+function rotateGroup(ms,deg,pv){const a=deg*Math.PI/180;ms.forEach(m=>{anchor(m);const dx=m.x-pv[0],dy=m.y-pv[1];m.x=pv[0]+dx*Math.cos(a)-dy*Math.sin(a);m.y=pv[1]+dx*Math.sin(a)+dy*Math.cos(a);m.r=((m.r+deg)%360+360)%360})}
+function curModel(u){const f=selM&&findModel(selM);return f&&f.u===u&&!f.m.dead?f.m:alive(u)[0]}
+function rotate(deg,all){if(placing){placing.rot=((placing.rot+deg)%360+360)%360;draw();hud();return}
+  const u=sel&&unitOf(sel);if(!u||u.loc!=='board')return;snapshot();all=all||rotTarget==='unit';
+  if(all){const ms=alive(u);rotateGroup(ms,deg,rotPivot(ms))}else{const m=curModel(u);if(m){anchor(m);m.r=((m.r+deg)%360+360)%360}}save();draw();hud()}
+function handlePos(m){const d=Math.max(m.sh.w,m.sh.h)/2+0.8,a=m.r*Math.PI/180;return[m.x+d*Math.cos(a),m.y+d*Math.sin(a)]}
+let rbSig='';
+function renderRotbar(){const u=sel&&unitOf(sel);let sig='',html='';
+  if(placing){const pu=unitOf(placing.id);sig=`p${placing.rot}${placing.kind}${placing.id}`;html=`<div class="ih"><div class="bar" style="--c:${COL[pu.side]}"></div><div><div class="note">${placing.mode==='ingress'?'Entrata dalla riserva':'Schieramento'}</div><h3>${esc(pu.name)}</h3></div><button class="ghost x" data-r="x" aria-label="Annulla schieramento">×</button></div>
+    <div class="ctl" style="margin-top:10px"><span class="lbl">Formazione</span><div class="seg" id="fKind">${[['grid','Blocco'],['double','Doppia fila'],['line','Fila']].map(([k,n])=>`<button data-k="${k}" class="${placing.kind===k?'on':''}">${n}</button>`).join('')}</div></div>
+    <div class="ctl" style="margin-top:10px"><span class="lbl">Rotazione · ${placing.rot}° (anche rotella o Q/E)</span><button class="sm" data-r="-15">↺ 15°</button><button class="sm" data-r="15">↻ 15°</button><button class="sm" data-r="90">↻ 90°</button></div>
+    <p class="note" style="margin:10px 0 0">Clicca sul tavolo per piazzare.</p>`}
+  else if(u&&u.loc==='board'&&tool==='move'){const m=curModel(u);sig=`s${u.id}${rotTarget}${m?.id}${m?.r}`;html=`<div class="ctl"><span class="lbl">Rotazione · ${m?Math.round(m.r)+'°':''} · o trascina la maniglia gialla</span>
+    <div class="seg"><button class="${rotTarget==='model'?'on':''}" data-t="model">Modello</button><button class="${rotTarget==='unit'?'on':''}" data-t="unit">Unità</button></div>
+    <button class="sm" data-r="-15">↺ 15°</button><button class="sm" data-r="15">↻ 15°</button><button class="sm" data-r="90">90°</button><button class="sm" data-r="180">180°</button></div>`}
+  if(sig===rbSig)return;rbSig=sig;$('#rotbar').innerHTML=html}
+$('#rotbar').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.k){placing.kind=b.dataset.k;rbSig='';draw();hud();return}if(b.dataset.t){rotTarget=b.dataset.t;rbSig='';hud();return}
+  if(b.dataset.r==='x'){placing=null;setHint(HINTS[tool]);rbSig='';hud();draw();return}rotate(+b.dataset.r,false)});
+function endMoves(quiet){for(const u of S.units)for(const m of u.models){m.ax=null;m.ay=null}save();draw();hud();if(quiet!==true)toast('Movimenti confermati: contatori azzerati')}
+$('#endMove').onclick=endMoves;$('#undo').onclick=undo;
+
+addEventListener('keydown',e=>{if(e.target.matches('input,textarea,select'))return;const k=e.key.toLowerCase();
+  if((e.ctrlKey||e.metaKey)&&k==='z'){e.preventDefault();undo();return}
+  if(k===' '){spaceDown=true;e.preventDefault();return}
+  if(e.ctrlKey||e.metaKey||e.altKey)return;
+  const t=TOOLS.find(x=>x[2].toLowerCase()===k)||TOOLS[+k-1];if(t){setTool(t[0]);return}
+  if(k==='u'){$('#wholeBtn').click();return}
+  if(k==='p'){togglePanel();return}if(k==='f'){toggleFull();return}
+  if(k==='?'){toggleKeys();return}
+  if(k==='0'){fit();return}if(k==='+'||k==='='){$('#zIn').click();return}if(k==='-'){$('#zOut').click();return}
+  if(k==='n'){const b=$('#gstate [data-g="start"],#gstate [data-g="pass"]');if(b)b.click();return}
+  if(k==='d'){if(!S.setup)openPop('popDice');return}
+  if(k==='escape'){$('#keys').hidden=true;$('#saves').hidden=true;openPop(null);$('#gmenu').open=false;ruler=[];rulerLive=null;rulerUI();losA=losB=null;placing=null;rbSig='';setHint(HINTS[tool]);draw();hud()}
+  if(k==='q')rotate(-15,e.shiftKey);if(k==='e')rotate(15,e.shiftKey);
+  if(k==='enter')endMoves();if(k==='r'&&!e.ctrlKey)rollDice();
+  if((k==='delete'||k==='backspace')&&hover){const h=modelAt(hover);if(h)killModel(h.u,h.m)}});
+addEventListener('keyup',e=>{if(e.key===' ')spaceDown=false});
+
+/* ---------- deployment / reserves ---------- */
+function startPlacing(u,mode){placing={id:u.id,mode,rot:placing?.rot||0,kind:placing?.kind||'grid'};sel=u.id;setHint(mode==='ingress'?'Entrata dalla riserva: rotella o Q/E per ruotare, clicca dove entrare (entro 6" da un bordo, oltre 8" dai nemici) · Esc annulla':'Schieramento: rotella o Q/E per ruotare, clicca per piazzare · Esc annulla');rbSig='';hud();draw()}
+function deployAt(w){const u=unitOf(placing.id);const mode=placing.mode;snapshot();formation(u,w[0],w[1],placing.rot,placing.kind);u.loc='board';placing=null;selM=alive(u)[0]?.id||null;
+  if(mode==='ingress'){alive(u).forEach(m=>{m.ax=m.x;m.ay=m.y});checkIngress(u,true)}save();setHint(HINTS[tool]);renderUnits();hud();draw()}
+function checkIngress(u,verbose){const ms=alive(u),probs=[];
+  if(S.round<2)probs.push('le riserve strategiche entrano dal 2° round');
+  if(!ms.every(m=>perim(m,12).every(p=>Math.min(p[0],BW-p[0],p[1],BH-p[1])<=6)))probs.push('non tutta l\'unità è entro 6" da un bordo');
+  const en=onBoard().filter(v=>v.side!==u.side).flatMap(alive);let md=Infinity;for(const a of ms)for(const b of en)md=Math.min(md,mDist(a,b));
+  if(md<=8)probs.push(`a ${md.toFixed(1)}" da un nemico (serve più di 8")`);
+  if(S.round<3&&ms.some(m=>inZone(m,L.zones[u.side?'a':'d'])))probs.push('nella zona di schieramento nemica prima del 3° round');
+  if(verbose)toast(probs.length?`Entrata non valida: ${probs.join('; ')}`:`Entrata da riserva valida (${u.name})`);return probs}
+function checkIngressAfterMove(group){}
+function toReserve(u){snapshot();u.loc='reserve';u.models.forEach(m=>{m.ax=m.ay=null});save();renderUnits();hud();draw()}
+function toOff(u){snapshot();u.loc='off';save();renderUnits();hud();draw()}
+
+/* ---------- army UI ---------- */
+let curDs=null;
+function curSide(){return side}
+function setSide(s){side=s;const ab=$('#dsAdd');if(ab)ab.textContent='Aggiungi a '+SIDE[s];$('#sideA').classList.toggle('on',s===0);$('#sideD').classList.toggle('on',s===1);renderUnits()}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-addside]');if(b){setSide(+b.dataset.addside);$('#dsSearch').focus()}});
+$('#sideA').onclick=()=>setSide(0);$('#sideD').onclick=()=>setSide(1);
+function dsSearch(){const f=$('#facSel').value,q=$('#dsSearch').value.trim().toLowerCase();
+  const res=U.d.filter(d=>(!f||d[2]===f)&&(!q||d[1].toLowerCase().includes(q))).slice(0,80);
+  $('#dsRes').innerHTML=res.map(d=>`<button data-id="${esc(d[0])}" class="${curDs&&curDs[0]===d[0]?'on':''}">${esc(d[1])} <small>${esc(U.f[d[2]]||d[2])}${d[6][0]?' · '+d[6][0][1]+' pt':''}</small></button>`).join('')||'<p class="note" style="padding:8px">Nessuna scheda trovata.</p>'}
+$('#facSel').onchange=dsSearch;$('#dsSearch').oninput=dsSearch;
+$('#dsRes').onclick=e=>{const b=e.target.closest('button');if(!b)return;curDs=U.d.find(d=>d[0]===b.dataset.id);dsSearch();dsDetail()};
+function compCount(d,mname){const norm=x=>x.toLowerCase().replace(/\bmodels?\b/,'').trim().replace(/s$/,'');const t=norm(mname);const rows=[];
+  for(const c of d[5]){const m=c.match(/^(\d+)(?:\s*-\s*(\d+))?\s+(.+)$/i);if(m)rows.push([norm(m[3]),+m[1],+(m[2]||m[1])])}
+  if(d[4].length===1&&rows.length>1)return[rows.reduce((a,r)=>a+r[1],0),rows.reduce((a,r)=>a+r[2],0)];const ex=rows.find(r=>r[0]===t);if(ex)return[ex[1],ex[2]];const inc=rows.filter(r=>r[0].includes(t)||t.includes(r[0])).sort((a,b)=>Math.abs(a[0].length-t.length)-Math.abs(b[0].length-t.length));return inc[0]?[inc[0][1],inc[0][2]]:null}
+function dsDetail(){const d=curDs;if(!d){$('#dsDetail').innerHTML='';return}
+  const lines=d[4].map((m,i)=>{const cc=compCount(d,m[0]);const base=baseFor(d,i);const raw=parseBase(m[6],d[3],m[0]);const def=cc?cc[0]:(i===0?1:0);
+    return`<div class="ml"><span>${esc(m[0])}<br><small class="note">M ${esc(m[1])} · base ${esc(m[6]||'?')}${raw.src.includes('stima')?` → ${base.w.toFixed(1)}×${base.h.toFixed(1)}" (${esc(base.src)})`:''}${cc?` · ${cc[0]}–${cc[1]}`:''}</small></span><input type="number" min="0" max="60" value="${def}" data-ml="${i}" aria-label="Numero di ${esc(m[0])}"></div>
+    ${raw.src.includes('stima')?`<div class="grid2" style="margin:-2px 0 8px"><div><label for="hw${i}">Lunghezza misurata (mm)</label><input id="hw${i}" type="number" min="10" max="600" value="${Math.round(base.w*MM)}" data-hw="${i}"></div><div><label for="hd${i}">Larghezza misurata (mm)</label><input id="hd${i}" type="number" min="10" max="600" value="${Math.round(base.h*MM)}" data-hd="${i}"></div></div>`:''}`}).join('');
+  $('#dsDetail').innerHTML=`<div class="card"><b>${esc(d[1])}</b> <span class="note">${esc((d[3]||[]).join(', ').toLowerCase())}</span>
+   <div class="note" style="margin:4px 0">${d[5].map(esc).join(' · ')}</div>
+   ${d[6].length?`<label for="dsCost">Taglia / costo</label><select id="dsCost">${d[6].map((c,i)=>`<option value="${i}">${esc(c[0])}: ${c[1]} pt</option>`).join('')}</select>`:''}
+   <label>Modelli per profilo</label>${lines}
+   <label for="dsName">Nome dell'unità sul tavolo</label><input id="dsName" value="${esc(d[1])}">
+   <button class="pri" id="dsAdd" style="width:100%;margin-top:8px">Aggiungi a ${SIDE[side]}</button></div>`;
+  const cs=$('#dsCost');if(cs)cs.onchange=()=>{const n=parseInt(d[6][cs.value][0]);if(n&&d[4].length===1)$('[data-ml="0"]').value=n;else if(n&&d[4].length>1){const sum=$$('[data-ml]').reduce((s,i)=>s+ +i.value,0);const last=$$('[data-ml]').filter((_,i)=>i>0);if(last.length===1)last[0].value=Math.max(0,n-(+$('[data-ml="0"]').value))}};
+  $('#dsAdd').onclick=()=>{const ov=hullOv();$$('[data-hw]').forEach(inp=>{const i=inp.dataset.hw,w=+inp.value,h=+$(`[data-hd="${i}"]`).value;if(w===+inp.defaultValue&&h===+$(`[data-hd="${i}"]`).defaultValue)return;if(w>=10&&h>=10)ov[d[0]+':'+i]=[w,h]});try{localStorage.setItem(HK,JSON.stringify(ov))}catch{}
+    const models=[];$$('[data-ml]').forEach(inp=>{const m=d[4][+inp.dataset.ml];const n=Math.max(0,Math.min(60,+inp.value||0));for(let k=0;k<n;k++)models.push({nm:m[0],M:m[1],OC:num(m[5]),prof:[m[1],m[2],m[3],m[4],m[5],m[7]],sh:baseFor(d,+inp.dataset.ml)})});
+    if(!models.length)return toast('Indica almeno un modello');const ci=$('#dsCost')?+$('#dsCost').value:-1;
+    addUnit({name:$('#dsName').value.trim()||d[1],ds:d[0],dsName:d[1],kw:d[3],pts:ci>=0?d[6][ci][1]:0,models})}}
+$('#cuAdd').onclick=()=>{const t=$('#cuShape').value,w=(+$('#cuW').value||32)/MM,h=t==='circle'?w:(+$('#cuH').value||32)/MM,n=Math.max(1,Math.min(60,+$('#cuN').value||1));
+  addUnit({name:$('#cuName').value||'Unità',kw:[],models:Array.from({length:n},()=>({nm:'Modello',M:$('#cuM').value+'"',OC:1,prof:[$('#cuM').value+'"','-','-','-','1','-'],sh:{t,w,h,src:'personalizzata'}}))})};
+function renderUnits(){const two=S.setup&&setupStep===2;
+  if(two){fillList(0,'#armyTotals','#unitList');fillList(1,'#armyTotalsR','#unitListR');
+    $((side===1?'#addHostR':'#addHostL')).append($('#addBox'));$('#addBox').open=true;$('#addBtnL').hidden=side===0;$('#addBtnR').hidden=side===1}
+  else{$('#addHostL').append($('#addBox'));$('#addBtnL').hidden=true;fillList(side,'#armyTotals','#unitList')}}
+function fillList(sd,totId,listId){const side=sd;const us=S.units.filter(u=>u.side===side);
+  const tot=us.reduce((s,u)=>s+(u.pts||0),0),res=us.filter(u=>u.loc==='reserve').reduce((s,u)=>s+(u.pts||0),0);
+  $(totId).innerHTML=us.length?`<div class="totals"><span><b>${tot}</b> pt · ${us.length} unità</span><span>Riserve <b style="color:${res>tot/2?'var(--bad)':'inherit'}">${tot?Math.round(res/tot*100):0}%</b> <span class="note">max 50%</span></span></div>`:'';
+  const groups=[['off',S.setup?'In lista':'Da schierare'],['reserve','Riserva strategica'],['board','Sul tavolo'],['dead','Distrutte']];
+  $(listId).innerHTML=us.length?groups.map(([k,n])=>{const g=us.filter(u=>u.loc===k);if(!g.length)return'';return`<div class="grp"><span>${n}</span><span>${g.length}</span></div>`+g.map(u=>{const a=alive(u).length;
+    const main=S.setup?null:u.loc==='off'?['deploy','Schiera']:u.loc==='reserve'?['deploy','Entra']:u.loc==='board'?['find','Trova']:null;
+    return`<div class="urow ${sel===u.id?'sel':''} ${u.loc==='dead'?'dead':''}" style="--c:${COL[u.side]}" data-u="${u.id}"><i></i>
+     <div><b>${esc(u.name)}</b><small>${a}/${u.models.length} modelli${u.pts?' · '+u.pts+' pt':''}${u.dsName&&u.dsName!==u.name?' · '+esc(u.dsName):''}</small></div>
+     ${main?`<button class="sm ${u.loc==='board'?'':'pri'}" data-a="${main[0]}">${main[1]}</button>`:'<span></span>'}
+     <details class="more"><summary aria-label="Altre azioni per ${esc(u.name)}">⋯</summary><div class="menu">
+      ${u.loc!=='reserve'&&u.loc!=='dead'?'<button data-a="reserve">Metti in riserva</button>':''}
+      ${u.loc==='board'?'<button data-a="off">Togli dal tavolo</button>':''}
+      <button data-a="kill" ${a?'':'disabled'}>Rimuovi un modello</button>
+      <button data-a="heal" ${a<u.models.length?'':'disabled'}>Ripristina un modello</button>
+      <button data-a="del" class="danger">Elimina dalla lista</button></div></details></div>`}).join('')}).join('')
+    :`<div class="empty">Nessuna unità per ${SIDE[side].toLowerCase()}. ${S.setup?'Cerca una scheda con “Aggiungi unità”.':'Apri “Aggiungi unità” qui sotto e cerca una scheda.'}</div>`;
+  if(!us.length&&sd===curSide())$('#addBox').open=true}
+function unitAction(u,a,el){
+  if(a==='deploy')startPlacing(u,u.loc==='reserve'?'ingress':'deploy');
+  if(a==='find'){sel=u.id;const ms=alive(u);const r=cv.getBoundingClientRect();view.x=r.width/2-ms[0].x*view.s;view.y=r.height/2-ms[0].y*view.s;renderUnits();hud();draw()}
+  if(a==='reserve')toReserve(u);if(a==='off')toOff(u);
+  if(a==='kill'){const m=alive(u).at(-1);if(m)killModel(u,m)}
+  if(a==='heal'){snapshot();const m=u.models.find(m=>m.dead);m.dead=false;if(u.loc==='dead')u.loc='off';const ref=alive(u).find(x=>x!==m);if(ref){m.x=ref.x+ref.sh.w+.3;m.y=ref.y}save();renderUnits();hud();draw()}
+  if(a==='shot'){u.shot=el.checked;save();hud()}
+  if(a==='del'){snapshot();S.units=S.units.filter(x=>x!==u);if(sel===u.id)sel=null;save();renderUnits();hud();draw()}}
+['#unitList','#unitListR'].forEach(id=>$(id).addEventListener('click',e=>{if(e.target.closest('summary'))return;const el=e.target.closest('[data-a]');const row=e.target.closest('[data-u]');if(!row)return;const u=unitOf(row.dataset.u);
+  if(!el){sel=u.id;renderUnits();hud();draw();return}el.closest('details')?.removeAttribute('open');unitAction(u,el.dataset.a,el)}));
+document.addEventListener('click',e=>{$$('details.more[open]').forEach(d=>{if(!d.contains(e.target))d.removeAttribute('open')})});
+
+/* ---------- mission UI ---------- */
+function md(t){return esc(t).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>')}
+function missionCard(deck,vs,who){const p=MI.primaries.find(x=>x.deck===deck&&x.vs===vs);if(!p)return'';
+  return`<div class="card mission"><h3><span class="side" style="background:${COL[who]}"></span>${esc(p.name)}</h3><div class="note">${SIDE[who]} · mazzo ${esc(deckName(deck))} contro ${esc(deckName(vs))}</div>
+  ${p.rule?`<p>${md(p.rule)}</p>`:''}${p.sections.map(s=>`<p class="w">${esc(s.when)} · ${esc(s.trigger)}</p>${s.tiers.map(t=>`<p><span class="vp">${t.vp} PV</span>${t.perUnit?' per ciascuno':''}${t.cumulative?' (cumulativo)':''}: ${md(t.text)}</p>`).join('')}`).join('')}</div>`}
+function renderMission(){const keys=layoutKeys();$('#layoutSel').innerHTML=keys.map((k,i)=>`<option value="${i}">Layout ${i+1}: ${esc(MI.layouts[k].dep)}</option>`).join('');S.layoutIdx=Math.min(S.layoutIdx,keys.length-1);$('#layoutSel').value=S.layoutIdx;
+  buildLayout();$('#hdrMission').textContent=`${deckName(S.dispA)} contro ${deckName(S.dispD)} · ${L.dep}`;$('#mcA').innerHTML=missionCard(S.dispA,S.dispD,0);$('#mcD').innerHTML=missionCard(S.dispD,S.dispA,1);
+  $('#layoutInfo').innerHTML=`Schieramento <b>${esc(L.dep)}</b> · ${L.objs.length} obiettivi (H casa, C centro, E espansione)`;
+  $('#missionInfo').innerHTML=`<p class="note">Schieramento <b>${esc(L.dep)}</b> · ${L.objs.length} obiettivi (H casa, C centro, E espansione). Attaccante a sinistra, difensore a destra.</p>${missionCard(S.dispA,S.dispD,0)}${missionCard(S.dispD,S.dispA,1)}`;draw()}
+['#dispA','#dispD'].forEach(id=>$(id).innerHTML=DECKS.map(([k,n])=>`<option value="${k}">${n}</option>`).join(''));
+$('#dispA').onchange=e=>{S.dispA=e.target.value;S.layoutIdx=0;renderMission();save()};$('#dispD').onchange=e=>{S.dispD=e.target.value;S.layoutIdx=0;renderMission();save()};
+$('#layoutSel').onchange=e=>{S.layoutIdx=+e.target.value;renderMission();save()};
+['#vNames','#vGrid','#vZones','#vObj','#vEng','#vCoh','#vTer'].forEach(id=>$(id).onchange=draw);
+function renderRound(){const g=$('#gstate');const f=S.first??0;$('#endMove').hidden=!!(S.deploy||S.setup);
+  if(S.setup)g.innerHTML=`<span class="phase on">Setup partita</span><div class="seg" role="group" aria-label="Passi del setup">${['Missione','Eserciti'].map((n,i)=>`<button data-g="step" data-v="${i+1}" class="${setupStep===i+1?'on':''}">${i+1} · ${n}</button>`).join('')}</div>
+    ${setupStep===1?'<button class="pri" data-g="step" data-v="2">Avanti: eserciti</button>':'<button class="pri" data-g="toDeploy">Vai allo schieramento</button>'}`;
+  else if(S.deploy)g.innerHTML=`<span class="phase on">Schieramento</span><span class="note">Primo turno</span>
+    <div class="seg" role="group" aria-label="Chi gioca per primo">${SIDE.map((n,i)=>`<button data-g="first" data-v="${i}" class="${f===i?'on':''}">${n}</button>`).join('')}</div>
+    <button class="pri" data-g="start">Inizia la battaglia</button><button class="ghost sm" data-g="toSetup" title="Torna a missione e liste">Setup</button>`;
+  else g.innerHTML=`<div class="stepper" role="group" aria-label="Round"><button data-g="rdDown" aria-label="Round precedente">−</button><span>Round <b>${S.round}</b> / 5</span><button data-g="rdUp" aria-label="Round successivo">+</button></div>
+    <div class="gturn"><button class="sm" data-g="prev" title="Torna al turno precedente" aria-label="Turno precedente" ${S.round===1&&S.turn===f?'disabled':''}>&#8249;</button>
+    <span class="tchip"><i style="--c:${COL[S.turn]}"></i>Turno ${S.turn===f?1:2} · ${SIDE[S.turn]}</span></div>
+    <button data-g="pass">${S.turn===f?`Passa a ${SIDE[1-f].toLowerCase()}`:(S.round>=5?'Chiudi la partita':`Inizia il round ${S.round+1}`)}</button>
+    <button class="ghost sm" data-g="back" title="Torna alla fase di schieramento">Torna allo schieramento</button>`}
+$('#gstate').addEventListener('click',e=>{const b=e.target.closest('[data-g]');if(!b)return;const g=b.dataset.g,f=S.first??0;
+  if(g==='first'){S.first=+b.dataset.v}
+  if(g==='step'){setupStep=+b.dataset.v;applyPhase()}
+  if(g==='toDeploy'){S.setup=false;S.deploy=true;applyPhase();setSide(S.first??0);toast('Schieramento: premi “Schiera” su un’unità, poi clicca nella sua zona')}
+  if(g==='toSetup'){S.setup=true;setupStep=2;applyPhase()}
+  if(g==='prev'){endMoves(true);if(S.turn!==f)S.turn=f;else if(S.round>1){S.round--;S.turn=1-f}toast(`Tornato a round ${S.round}, turno di ${SIDE[S.turn].toLowerCase()}`)}
+  if(['start','pass','prev'].includes(g))setSide(S.turn);
+  if(g==='start'){S.deploy=false;S.round=1;S.turn=f;endMoves(true);toast(`Round 1: inizia ${SIDE[f].toLowerCase()}`)}
+  if(g==='back'){S.deploy=true;endMoves(true);toast('Di nuovo in schieramento: movimenti senza contatori')}
+  if(g==='rdUp')S.round=Math.min(5,S.round+1);if(g==='rdDown')S.round=Math.max(1,S.round-1);
+  if(g==='pass'){endMoves(true);if(S.turn===f){S.turn=1-f;toast(`Round ${S.round}: tocca a ${SIDE[S.turn].toLowerCase()}`)}else if(S.round>=5){toast('Fine del round 5: la partita è conclusa')}else{S.round++;S.turn=f;toast(`Round ${S.round}: tocca a ${SIDE[f].toLowerCase()}`)}}
+  renderRound();renderUnits();hud();save()});
+
+
+/* ---------- dice ---------- */
+const rnd=n=>{const a=new Uint32Array(1);crypto.getRandomValues(a);return a[0]%n+1};
+function showDice(){const d=diceLast;if(!d)return;const th=+$('#dTh').value;const ok=v=>th&&d.type!=='2D6'?v>=th:false;
+  const cnt=th&&d.type!=='2D6'?d.vals.filter(ok).length:null;const sum=d.vals.reduce((a,b)=>a+b,0);
+  const hist=[1,2,3,4,5,6].map(f=>d.vals.filter(v=>v===f).length);
+  $('#dOut').innerHTML=`<div class="dice">${[...d.vals].sort((a,b)=>b-a).map(v=>`<span class="die ${th&&d.type!=='2D6'?(ok(v)?'ok':'ko'):''}">${v}</span>`).join('')}</div>
+   <p>${d.type==='2D6'?`Somme 2D6: <b>${d.vals.join(', ')}</b>`:`Totale <b>${sum}</b>${cnt!==null?` · successi <b class="vp" style="font-size:22px">${cnt}</b> su ${d.vals.length}`:''}`}</p>
+   ${d.type==='D6'?`<p class="note">${hist.map((h,i)=>`${i+1}: ${h}`).join(' · ')}</p>`:''}`}
+function roll1(t){return t==='D3'?rnd(3):t==='2D6'?rnd(6)+rnd(6):rnd(6)}
+function rollDice(){const n=Math.max(1,Math.min(200,+$('#dN').value||1)),t=$('#dT').value;diceLast={type:t,vals:Array.from({length:n},()=>roll1(t))};logDice(`${n}${t}`);showDice()}
+function logDice(what){const d=diceLast,th=+$('#dTh').value;const c=th&&d.type!=='2D6'?` → ${d.vals.filter(v=>v>=th).length} successi su ${th}+`:'';const li=document.createElement('div');li.textContent=`${new Date().toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'})} · ${what}: ${d.vals.join(' ')}${c}`;$('#dLog').prepend(li)}
+$('#dRoll').onclick=rollDice;
+$('#dRe1').onclick=()=>{if(!diceLast)return;diceLast.vals=diceLast.vals.map(v=>v===1?roll1(diceLast.type):v);logDice('ritiro 1');showDice()};
+$('#dReF').onclick=()=>{if(!diceLast)return;const th=+$('#dTh').value;if(!th)return toast('Imposta una soglia di successo');diceLast.vals=diceLast.vals.map(v=>v<th?roll1(diceLast.type):v);logDice('ritiro falliti');showDice()};
+$('#dNext').onclick=()=>{if(!diceLast)return;const th=+$('#dTh').value;if(!th)return toast('Imposta una soglia di successo');$('#dN').value=diceLast.vals.filter(v=>v>=th).length;toast('Quantità impostata sui successi: scegli la nuova soglia e tira')};
+$('#dTh').onchange=showDice;
+
+/* ---------- save ---------- */
+const KEY='tavolo40k:state:v1',SLOTS='tavolo40k:slots:v1';
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}}
+function slots(){try{return JSON.parse(localStorage.getItem(SLOTS)||'{}')}catch{return{}}}
+function renderSlots(){const s=slots();$('#svList').innerHTML=Object.keys(s).sort().map(k=>`<div class="unit" style="--c:var(--acc)"><div class="t"><span>${esc(k)}</span><span class="note">${esc(new Date(s[k].t).toLocaleString('it-IT'))}</span></div><div class="b"><button class="sm" data-load="${esc(k)}">Carica</button><button class="sm" data-delslot="${esc(k)}">Elimina</button></div></div>`).join('')||'<p class="note">Nessun salvataggio con nome.</p>'}
+$('#svBtn').onclick=()=>{const n=$('#svName').value.trim();if(!n)return toast('Dai un nome al salvataggio');const s=slots();s[n]={t:Date.now(),d:S};try{localStorage.setItem(SLOTS,JSON.stringify(s));toast('Salvato: '+n)}catch{toast('Salvataggio non disponibile in questo browser')}renderSlots()};
+$('#svList').onclick=e=>{const l=e.target.dataset.load,d=e.target.dataset.delslot;const s=slots();if(l&&s[l]){snapshot();S=s[l].d;afterLoad()}if(d){delete s[d];localStorage.setItem(SLOTS,JSON.stringify(s));renderSlots()}};
+$('#exBtn').onclick=async()=>{const t=JSON.stringify(S);try{await navigator.clipboard.writeText(t);toast('JSON copiato negli appunti')}catch{$('#imTxt').value=t;toast('Copia non consentita: il JSON è nel riquadro qui sotto')}};
+$('#imBtn').onclick=()=>{try{const o=JSON.parse($('#imTxt').value);if(!Array.isArray(o.units))throw 0;snapshot();S=o;afterLoad();toast('Partita importata')}catch{toast('Testo non valido')}};
+function afterLoad(){$('#dispA').value=S.dispA;$('#dispD').value=S.dispD;renderMission();renderRound();renderUnits();hud();save()}
+
+/* ---------- boot ---------- */
+async function getJSON(u,label){const r=await fetch(u);if(!r.ok)throw new Error(u);const rd=r.body.getReader();let got=0,chunks=[];for(;;){const{done,value}=await rd.read();if(done)break;chunks.push(value);got+=value.length;setHint(`Caricamento ${label}… ${(got/1024|0)} KB`)}return JSON.parse(new TextDecoder().decode(await new Blob(chunks).arrayBuffer()))}
+new ResizeObserver(resize).observe($('#stage'));
+(async()=>{try{MI=await getJSON('missions.json','missioni e terreni');U=await getJSON('units.json','schede unità')}catch(e){setHint('Errore nel caricamento dei dati');return}
+  try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s&&Array.isArray(s.units)){S=s;if(S.setup===undefined)S.setup=!S.units.length}}catch{}
+  $('#facSel').innerHTML='<option value="">Tutte le fazioni</option>'+Object.entries(U.f).sort((a,b)=>a[1].localeCompare(b[1])).map(([k,v])=>`<option value="${esc(k)}">${esc(v)}</option>`).join('');
+  $('#dispA').value=S.dispA;$('#dispD').value=S.dispD;renderMission();applyPhase();renderRound();renderUnits();renderSlots();dsSearch();setTool('move');requestAnimationFrame(fit)})();
+}
+</script>
+</body>
+</html>
