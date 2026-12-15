@@ -137,6 +137,13 @@ details.box>div{padding:0 12px 12px}
  .dock button{min-width:46px;padding:4px 5px}.dock button span{display:none}.dock .z,.dock .sep{display:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 [hidden]{display:none!important}
+.res .rr{display:flex;border-bottom:1px solid var(--line)}.res .rr>button{border-bottom:0}.res .rr>button:first-child{flex:1;min-width:0}
+.res .qadd{width:48px;flex:none;justify-content:center;font-size:22px;font-weight:600;color:var(--acc);border-left:1px solid var(--line)!important}
+.res .qadd:hover{background:#1f3a3e}
+.stp{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:var(--r);background:var(--bg)}
+.stp button{min-height:34px;width:34px;padding:0;border:0;background:none;font-size:18px}.stp b{min-width:26px;text-align:center;font:700 16px "Barlow Condensed"}
+.urow .att{display:block;font-size:12px;color:var(--acc)}
+.more .menu .mh{font-size:12px;color:var(--mute);padding:4px 8px}
 .ahead{padding:14px 14px 4px;border-bottom:1px solid var(--line)}.ahead h2{margin:0 0 4px}.ahead .note{margin:0 0 8px}
 
 body.setup aside{display:flex}
@@ -409,6 +416,38 @@ const unitOf=id=>S.units.find(u=>u.id===id);
 const alive=u=>u.models.filter(m=>!m.dead);
 const onBoard=()=>S.units.filter(u=>u.loc==='board');
 
+function mkModels(d,counts){const models=[];counts.forEach((n,i)=>{const m=d[4][i];for(let k=0;k<n;k++)models.push({nm:m[0],M:m[1],OC:num(m[5]),prof:[m[1],m[2],m[3],m[4],m[5],m[7]],sh:baseFor(d,i)})});return models}
+function defCounts(d){return d[4].map((m,i)=>{const cc=compCount(d,m[0]);return cc?cc[0]:(i===0?1:0)})}
+function ptsFor(d,n){const cs=d&&d[6];if(!cs||!cs.length)return 0;const ps=cs.map(c=>[parseInt(c[0]),c[1]]);if(ps.some(x=>isNaN(x[0])))return cs[0][1];
+  const ok=ps.filter(x=>x[0]>=n).sort((a,b)=>a[0]-b[0]);return(ok[0]||ps.sort((a,b)=>b[0]-a[0])[0])[1]}
+function quickAdd(d){if(!d)return;const counts=defCounts(d);const models=mkModels(d,counts);if(!models.length)return toast('Questa scheda non ha modelli da aggiungere');
+  addUnit({name:d[1],ds:d[0],dsName:d[1],kw:d[3],pts:ptsFor(d,counts.reduce((a,b)=>a+b,0)),models})}
+const partKey=u=>u.parts?u.parts[0].key:u.id;
+function uName(u){return u.parts&&u.parts.length>1?u.parts.map(p=>p.name).join(' + '):u.name}
+function firstPart(u){const k=partKey(u);return u.models.filter(m=>(m.part??k)===k)}
+function repriceUnit(u){const d=u.parts?(u.parts[0].ds&&U.d.find(x=>x[0]===u.parts[0].ds)):(u.ds&&U.d.find(x=>x[0]===u.ds));if(!d)return;const n=firstPart(u).length;const p=ptsFor(d,n);
+  if(u.parts){u.parts[0].pts=p;u.pts=u.parts.reduce((a,x)=>a+(x.pts||0),0)}else u.pts=p}
+function stepModels(u,dir){const pm=firstPart(u);
+  if(dir>0){if(u.models.length>=60)return toast('Massimo 60 modelli');snapshot();const last=pm[pm.length-1];const c=JSON.parse(JSON.stringify(last));c.id='m'+(S.seq++);c.dead=false;c.ax=c.ay=null;c.x=last.x+Math.max(last.sh.w,last.sh.h)+.3;
+    u.models.splice(u.models.indexOf(last)+1,0,c)}
+  else{if(pm.length<=1)return toast('L’unità deve avere almeno un modello');snapshot();const last=[...pm].reverse().find(m=>m.dead)||pm[pm.length-1];u.models.splice(u.models.indexOf(last),1);if(u.loc==='dead'&&alive(u).length)u.loc='off'}
+  repriceUnit(u);save();renderUnits();hud();draw()}
+function dupUnit(u){snapshot();const c=JSON.parse(JSON.stringify(u));const map={};c.id='u'+(S.seq++);
+  if(c.parts)c.parts.forEach((p,i)=>{const nk=i===0?c.id:'u'+(S.seq++);map[p.key]=nk;p.key=nk});
+  c.models.forEach(m=>{m.id='m'+(S.seq++);m.dead=false;m.ax=m.ay=null;if(m.part)m.part=map[m.part]});
+  c.loc='off';c.shot=false;c.name=u.name+' (2)';if(c.parts)c.parts[0].name=c.name;S.units.splice(S.units.indexOf(u)+1,0,c);save();renderUnits();toast(`Duplicata: ${uName(c)}`)}
+function attachUnit(u,t){if(!t||t===u)return;snapshot();
+  const mk=x=>[{key:x.id,name:x.name,ds:x.ds,dsName:x.dsName,kw:x.kw,pts:x.pts}];
+  const tp=t.parts||mk(t),lp=u.parts||mk(u);const tk=tp[0].key,lk=lp[0].key;
+  t.models.forEach(m=>{m.part=m.part??tk});u.models.forEach(m=>{m.part=m.part??lk});
+  if(t.loc==='board'){const ref=alive(t);const cx0=ref.reduce((a,m)=>a+m.x,0)/ref.length,cy0=Math.max(...ref.map(m=>m.y))+1.5;u.models.forEach((m,i)=>{m.x=cx0+i*1.4;m.y=cy0;m.ax=m.ay=null})}
+  t.parts=[...tp,...lp];t.models.push(...u.models);t.pts=t.parts.reduce((a,x)=>a+(x.pts||0),0);t.kw=[...new Set([...(t.kw||[]),...(u.kw||[])])];
+  if(t.loc==='dead'&&alive(t).length)t.loc='off';
+  S.units=S.units.filter(x=>x!==u);if(sel===u.id)sel=t.id;save();renderUnits();hud();draw();toast(`${u.name} aggregata a ${t.name}: si schierano e si muovono insieme`)}
+function detachUnit(u){if(!u.parts||u.parts.length<2)return;snapshot();const[main,...rest]=u.parts;let at=S.units.indexOf(u)+1;const keep=u.models.filter(m=>(m.part??main.key)===main.key);
+  for(const p of rest){const ms=u.models.filter(m=>m.part===p.key);ms.forEach(m=>{delete m.part});const nu={id:p.key,side:u.side,loc:u.loc,name:p.name,ds:p.ds,dsName:p.dsName,kw:p.kw,pts:p.pts,shot:u.shot,models:ms};if(!alive(nu).length)nu.loc='dead';S.units.splice(at++,0,nu)}
+  u.models=keep;u.models.forEach(m=>{delete m.part});Object.assign(u,{name:main.name,ds:main.ds,dsName:main.dsName,kw:main.kw,pts:main.pts});delete u.parts;
+  if(!alive(u).length)u.loc='dead';save();renderUnits();hud();draw();toast('Unità separate')}
 function addUnit(o){snapshot();const u={id:'u'+(S.seq++),side,loc:'off',name:o.name,ds:o.ds||null,dsName:o.dsName||'',kw:o.kw||[],pts:o.pts||0,shot:false,models:o.models.map((m,i)=>({id:'m'+(S.seq++),nm:m.nm,M:m.M,OC:m.OC,prof:m.prof,sh:m.sh,r:0,x:0,y:0,ax:null,ay:null,dead:false}))};S.units.push(u);save();renderUnits();toast(S.setup?`Aggiunta: ${u.name} (${SIDE[side].toLowerCase()})`:`Aggiunta: ${u.name}. Premi “Schiera” per metterla in tavolo.`)}
 
 function formation(u,cx0,cy0,rot=0,kind='grid'){const ms=alive(u);const n=ms.length;const maxw=Math.max(...ms.map(m=>Math.max(m.sh.w,m.sh.h)));const gap=maxw+0.5;
@@ -480,7 +519,7 @@ function draw(){if(!L)return;const d=devicePixelRatio||1;cx.setTransform(d,0,0,d
     if($('#vEng').checked)for(const m of alive(selU)){cx.beginPath();const[px,py]=W2S(m.x,m.y);cx.ellipse(px,py,(m.sh.w/2+2)*s,(m.sh.h/2+2)*s,m.r*Math.PI/180,0,7);cx.fillStyle='#26e0f214';cx.fill();cx.strokeStyle='#26e0f288';cx.lineWidth=1;cx.stroke()}
     if($('#vCoh').checked){const ms=alive(selU);for(let i=0;i<ms.length;i++)for(let j=i+1;j<ms.length;j++){const d=mDist(ms[i],ms[j]);if(d<=2){cx.strokeStyle='#26e0f2aa';cx.lineWidth=2;cx.beginPath();cx.moveTo(...W2S(ms[i].x,ms[i].y));cx.lineTo(...W2S(ms[j].x,ms[j].y));cx.stroke()}}}}
   for(const u of onBoard())for(const m of alive(u))drawModel(m,u);
-  if($('#vNames').checked)for(const u of onBoard()){const ms=alive(u);if(!ms.length)continue;let x=0,yM=-1e9;for(const m of ms){x+=m.x;yM=Math.max(yM,m.y+Math.max(m.sh.w,m.sh.h)/2)}x/=ms.length;const[px,py]=W2S(x,yM);label(u.name,px,py+12,'#fff',COL[u.side]+(u.id===sel?'f0':'a6'),11)}
+  if($('#vNames').checked)for(const u of onBoard()){const ms=alive(u);if(!ms.length)continue;let x=0,yM=-1e9;for(const m of ms){x+=m.x;yM=Math.max(yM,m.y+Math.max(m.sh.w,m.sh.h)/2)}x/=ms.length;const[px,py]=W2S(x,yM);label(uName(u),px,py+12,'#fff',COL[u.side]+(u.id===sel?'f0':'a6'),11)}
   if(tool==='move'&&!placing&&selU&&selU.loc==='board'){const m=curModel(selU);if(m){const[hx,hy]=W2S(...handlePos(m)),[px,py]=W2S(m.x,m.y);cx.strokeStyle='#ffd400';cx.lineWidth=2;cx.beginPath();cx.moveTo(px,py);cx.lineTo(hx,hy);cx.stroke();cx.beginPath();cx.arc(hx,hy,7,0,7);cx.fillStyle='#ffd400';cx.fill();cx.strokeStyle='#000';cx.lineWidth=1.5;cx.stroke()}}
   // movement labels
   for(const u of onBoard())for(const m of alive(u))if(m.ax!=null){const d=hyp([m.ax,m.ay],[m.x,m.y]);if(d<0.05)continue;const M=num(m.M);
@@ -518,7 +557,7 @@ function hud(){renderRotbar();const h=$('#hud');let html='',acts='';
     const coh=u.loc==='board'?coherency(u):null;const enemyZone=u.loc==='board'&&ms.some(m=>inZone(m,L.zones[u.side?'a':'d']));
     const st={board:'Sul tavolo',off:'Da schierare',reserve:'In riserva strategica',dead:'Distrutta'}[u.loc];
     const pc=mx?Math.min(100,mx/(M+6||1)*100):0,col=!M||mx<=M+.01?'var(--ok)':mx<=M+6?'var(--warn)':'var(--bad)';
-    html=`<div class="ih"><div class="bar" style="--c:${COL[u.side]}"></div><div><h3>${esc(u.name)}</h3><div class="note">${esc(u.dsName||'Unità personalizzata')}${u.dsName&&u.dsName!==u.name?'':''}</div></div><button class="ghost x" data-i="close" aria-label="Deseleziona">×</button></div>
+    html=`<div class="ih"><div class="bar" style="--c:${COL[u.side]}"></div><div><h3>${esc(uName(u))}</h3><div class="note">${esc(u.dsName||'Unità personalizzata')}${u.dsName&&u.dsName!==u.name?'':''}</div></div><button class="ghost x" data-i="close" aria-label="Deseleziona">×</button></div>
     ${p.length?`<div class="stats">${statBox('M',p[0])}${statBox('T',p[1])}${statBox('Sv',p[2])}${statBox('Inv',p[5]&&p[5]!=='-'?p[5]+'++':'–')}${statBox('W',p[3])}${statBox('OC',p[4])}</div>`:''}
     <div class="chips"><span class="pill">${st}</span><span class="pill">${ms.length}/${u.models.length} modelli</span>${coh===null?'':coh?'<span class="pill g">In coesione</span>':'<span class="pill r">Fuori coesione</span>'}${enemyZone?'<span class="pill r">In zona nemica</span>':''}</div>
     ${u.loc==='board'&&!S.deploy?`<div class="mv"><div class="row" style="justify-content:space-between"><span class="note">Movimento nel turno</span><b>${mx.toFixed(1)}" <span class="note">/ M ${esc(u.models[0].M)}</span></b></div><div class="track"><i style="width:${pc}%;background:${col}"></i></div></div>`:''}`;
@@ -645,9 +684,9 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-addside]')
 $('#sideA').onclick=()=>setSide(0);$('#sideD').onclick=()=>setSide(1);
 function dsSearch(){const f=$('#facSel').value,q=$('#dsSearch').value.trim().toLowerCase();
   const res=U.d.filter(d=>(!f||d[2]===f)&&(!q||d[1].toLowerCase().includes(q))).slice(0,80);
-  $('#dsRes').innerHTML=res.map(d=>`<button data-id="${esc(d[0])}" class="${curDs&&curDs[0]===d[0]?'on':''}">${esc(d[1])} <small>${esc(U.f[d[2]]||d[2])}${d[6][0]?' · '+d[6][0][1]+' pt':''}</small></button>`).join('')||'<p class="note" style="padding:8px">Nessuna scheda trovata.</p>'}
+  $('#dsRes').innerHTML=res.map(d=>`<div class="rr"><button data-id="${esc(d[0])}" class="${curDs&&curDs[0]===d[0]?'on':''}" title="Apri la scheda per scegliere taglia e modelli">${esc(d[1])} <small>${esc(U.f[d[2]]||d[2])}${d[6][0]?' · '+d[6][0][1]+' pt':''}</small></button><button class="qadd" data-q="${esc(d[0])}" title="Aggiungi subito con la taglia minima" aria-label="Aggiungi subito ${esc(d[1])}">+</button></div>`).join('')||'<p class="note" style="padding:8px">Nessuna scheda trovata.</p>'}
 $('#facSel').onchange=dsSearch;$('#dsSearch').oninput=dsSearch;
-$('#dsRes').onclick=e=>{const b=e.target.closest('button');if(!b)return;curDs=U.d.find(d=>d[0]===b.dataset.id);dsSearch();dsDetail()};
+$('#dsRes').onclick=e=>{const q=e.target.closest('[data-q]');if(q){quickAdd(U.d.find(d=>d[0]===q.dataset.q));return}const b=e.target.closest('button');if(!b)return;curDs=U.d.find(d=>d[0]===b.dataset.id);dsSearch();dsDetail()};
 function compCount(d,mname){const norm=x=>x.toLowerCase().replace(/\bmodels?\b/,'').trim().replace(/s$/,'');const t=norm(mname);const rows=[];
   for(const c of d[5]){const m=c.match(/^(\d+)(?:\s*-\s*(\d+))?\s+(.+)$/i);if(m)rows.push([norm(m[3]),+m[1],+(m[2]||m[1])])}
   if(d[4].length===1&&rows.length>1)return[rows.reduce((a,r)=>a+r[1],0),rows.reduce((a,r)=>a+r[2],0)];const ex=rows.find(r=>r[0]===t);if(ex)return[ex[1],ex[2]];const inc=rows.filter(r=>r[0].includes(t)||t.includes(r[0])).sort((a,b)=>Math.abs(a[0].length-t.length)-Math.abs(b[0].length-t.length));return inc[0]?[inc[0][1],inc[0][2]]:null}
@@ -679,9 +718,12 @@ function fillList(sd,totId,listId){const side=sd;const us=S.units.filter(u=>u.si
   $(listId).innerHTML=us.length?groups.map(([k,n])=>{const g=us.filter(u=>u.loc===k);if(!g.length)return'';return`<div class="grp"><span>${n}</span><span>${g.length}</span></div>`+g.map(u=>{const a=alive(u).length;
     const main=S.setup?null:u.loc==='off'?['deploy','Schiera']:u.loc==='reserve'?['deploy','Entra']:u.loc==='board'?['find','Trova']:null;
     return`<div class="urow ${sel===u.id?'sel':''} ${u.loc==='dead'?'dead':''}" style="--c:${COL[u.side]}" data-u="${u.id}"><i></i>
-     <div><b>${esc(u.name)}</b><small>${a}/${u.models.length} modelli${u.pts?' · '+u.pts+' pt':''}${u.dsName&&u.dsName!==u.name?' · '+esc(u.dsName):''}</small></div>
-     ${main?`<button class="sm ${u.loc==='board'?'':'pri'}" data-a="${main[0]}">${main[1]}</button>`:'<span></span>'}
+     <div><b>${esc(u.name)}</b>${u.parts&&u.parts.length>1?`<span class="att">+ ${u.parts.slice(1).map(p=>esc(p.name)).join(', ')}</span>`:''}<small>${a}/${u.models.length} modelli${u.pts?' · '+u.pts+' pt':''}${u.dsName&&u.dsName!==u.name?' · '+esc(u.dsName):''}</small></div>
+     ${main?`<button class="sm ${u.loc==='board'?'':'pri'}" data-a="${main[0]}">${main[1]}</button>`:S.setup?`<div class="stp" role="group" aria-label="Modelli di ${esc(u.name)}"><button data-a="minus" aria-label="Un modello in meno">−</button><b>${firstPart(u).length}</b><button data-a="plus" aria-label="Un modello in più">+</button></div>`:'<span></span>'}
      <details class="more"><summary aria-label="Altre azioni per ${esc(u.name)}">⋯</summary><div class="menu">
+      <button data-a="dup">Duplica</button>
+      ${u.loc!=='dead'&&S.units.some(x=>x!==u&&x.side===u.side&&x.loc!=='dead')?'<button data-a="attachMenu">Aggrega a un’unità…</button>':''}
+      ${u.parts&&u.parts.length>1?'<button data-a="detach">Separa leader e supporti</button>':''}
       ${u.loc!=='reserve'&&u.loc!=='dead'?'<button data-a="reserve">Metti in riserva</button>':''}
       ${u.loc==='board'?'<button data-a="off">Togli dal tavolo</button>':''}
       <button data-a="kill" ${a?'':'disabled'}>Rimuovi un modello</button>
@@ -690,6 +732,8 @@ function fillList(sd,totId,listId){const side=sd;const us=S.units.filter(u=>u.si
     :`<div class="empty">Nessuna unità per ${SIDE[side].toLowerCase()}. ${S.setup?'Cerca una scheda con “Aggiungi unità”.':'Apri “Aggiungi unità” qui sotto e cerca una scheda.'}</div>`;
   if(!us.length&&sd===curSide())$('#addBox').open=true}
 function unitAction(u,a,el){
+  if(a==='plus')stepModels(u,1);if(a==='minus')stepModels(u,-1);if(a==='dup')dupUnit(u);if(a==='detach')detachUnit(u);
+  if(a==='attach')attachUnit(u,unitOf(el.dataset.t));
   if(a==='deploy')startPlacing(u,u.loc==='reserve'?'ingress':'deploy');
   if(a==='find'){sel=u.id;const ms=alive(u);const r=cv.getBoundingClientRect();view.x=r.width/2-ms[0].x*view.s;view.y=r.height/2-ms[0].y*view.s;renderUnits();hud();draw()}
   if(a==='reserve')toReserve(u);if(a==='off')toOff(u);
@@ -698,8 +742,10 @@ function unitAction(u,a,el){
   if(a==='shot'){u.shot=el.checked;save();hud()}
   if(a==='del'){snapshot();S.units=S.units.filter(x=>x!==u);if(sel===u.id)sel=null;save();renderUnits();hud();draw()}}
 ['#unitList','#unitListR'].forEach(id=>$(id).addEventListener('click',e=>{if(e.target.closest('summary'))return;const el=e.target.closest('[data-a]');const row=e.target.closest('[data-u]');if(!row)return;const u=unitOf(row.dataset.u);
-  if(!el){sel=u.id;renderUnits();hud();draw();return}el.closest('details')?.removeAttribute('open');unitAction(u,el.dataset.a,el)}));
-document.addEventListener('click',e=>{$$('details.more[open]').forEach(d=>{if(!d.contains(e.target))d.removeAttribute('open')})});
+  if(!el){sel=u.id;renderUnits();hud();draw();return}
+  if(el.dataset.a==='attachMenu'){const ts=S.units.filter(x=>x!==u&&x.side===u.side&&x.loc!=='dead');el.parentElement.innerHTML=`<div class="mh">Aggrega ${esc(u.name)} a:</div>`+ts.map(x=>`<button data-a="attach" data-t="${x.id}">${esc(uName(x))}</button>`).join('');return}
+  el.closest('details')?.removeAttribute('open');unitAction(u,el.dataset.a,el)}));
+document.addEventListener('click',e=>{if(!e.target.isConnected)return;$$('details.more[open]').forEach(d=>{if(!d.contains(e.target))d.removeAttribute('open')})});
 
 /* ---------- mission UI ---------- */
 function md(t){return esc(t).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>')}
